@@ -1559,6 +1559,22 @@ function nearestPlace(key, lon, lat) {
   if (!best || km > (best.kind === 'dong' ? 15 : 250)) return null;
   return { kind: best.kind, name: best.name, sub: best.sub, lon: best.lon, lat: best.lat };
 }
+/* 지구본을 눌렀을 때: 손가락이 닿는 범위 안에서는 큰 도시를 먼저 골라요 (동료 피드백).
+   멀리서 볼수록 범위가 넓어 주요 도시가 잡히고, 확대할수록 범위가 좁아져 누른 곳 바로 옆 도시가 잡혀요 */
+function pickPlace(key, lon, lat) {
+  if (key === '410') return nearestPlace(key, lon, lat);   // 한국은 시·군 경계선이 보이는 배율에서 고르니, 누른 곳의 시·군 그대로
+  const list = placesByKey.get(key) || [];
+  const R = Math.max(6, Math.min(250, 6371 * 36 / proj.scale()));   // 화면에서 약 36px에 해당하는 거리(km)
+  const size = p => p.kr ? (p.n || 1) * 20000 : (p.pop || 1);         // 한국 시·군은 인구 자료 대신 동 개수로 크기를 가늠
+  let best = null, bs = -Infinity;
+  for (const p of list) {
+    const km = d3.geoDistance([lon, lat], [p.lon, p.lat]) * 6371;
+    if (km > R) continue;
+    const sc = Math.log10(size(p) + 10) - 6 * km / R;   // 인구가 10배 크면 범위의 1/6만큼 더 멀어도 골라요
+    if (sc > bs) { bs = sc; best = p; }
+  }
+  return best ? { kind: best.kind, name: best.name, sub: best.sub, lon: best.lon, lat: best.lat } : nearestPlace(key, lon, lat);
+}
 /* 한국어 이름 자료가 없는 해외 도시(예: Saitama)는 한글 검색어를 로마자로 바꿔 영어 이름과 비교해요 (보조라 순위는 한 칸 뒤로) */
 const romanQ = q => /[가-힣]/.test(q) ? normName(romanize(q.replace(/[^가-힣]/g, ''))) : '';
 function romanHit(p, rq, s) {
@@ -1954,7 +1970,7 @@ function openCompose(loc, editing) {
   const p = editing || { date: todayStr(), title: '', body: '', mood: null, photos: [], color: PAINTS[Math.floor(Math.random() * PAINTS.length)], cover: { type: 'color' } };
   openPanel('compose', editing ? '엽서 고쳐 쓰기' : '엽서 쓰기', f.en.toUpperCase());
   let photos = photosOf(p).slice(), thumbs = thumbsOf(p).slice(), mood = normMood(p.mood), color = p.color || PAINTS[0];
-  let place = editing ? (editing.place || null) : (loc.place || nearestPlace(f.key, loc.lon, loc.lat));
+  let place = editing ? (editing.place || null) : (loc.place || pickPlace(f.key, loc.lon, loc.lat));
   const pc0 = postCover(p);
   let cover = pc0.type === 'photo' ? { type: 'photo', i: pc0.i } : { type: 'color' };
   pbody.innerHTML = `
