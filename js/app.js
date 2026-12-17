@@ -916,7 +916,7 @@ const krLines = () => needData('__KR_SIDO__', 'data/kr-lines.json', d => { windo
 const ADM = [
   // 해외는 주·도 경계선까지만 그려요. 시군구급 선(geoBoundaries)은 도시 이름(GeoNames 점)과 출처가 달라 서로 맞지 않아서 뺐어요
   { src: () => (needData('__ADM1__', 'data/adm1.json', d => { window.__ADM1__ = d; }) || null) && arcCoords(window.__ADM1__), min: 2.2, max: Infinity, w: .55, a: .35 },
-  { src: () => krLines() && window.__KR_SGG__ && admLines(window.__KR_SGG__).coordinates, min: 3.4, max: Infinity, w: .5, a: .38 },
+  { src: () => krLines() && window.__KR_SGG__ && admLines(window.__KR_SGG__).coordinates, min: 26, max: Infinity, w: .5, a: .38 },
   { src: () => krLines() && admLines(window.__KR_SIDO__).coordinates, min: 2.2, max: Infinity, w: .85, a: .55 },
 ];
 function admLayer(L) { if (!L.lines) { L.lines = L.src() || null; L.V = L.lines && cullIndex(L.lines); } return L.lines; }
@@ -1257,7 +1257,8 @@ function renderPlaceLabels(center, boxes) {
   for (const p of PLACES) {
     if (p.kind === 'city') { if (p.pop >= thr) cand.push([p.pop, p.name, p.lon, p.lat, 'city']); }
   }
-  if (z >= 6) KCITY.forEach(c => cand.push([c.n * 40 + 1e5, c.name, c.lon, c.lat, 'gu']));
+  if (z >= KR_SGG_Z) KCITY.forEach(c => cand.push([c.n * 40 + 1e5, c.name, c.lon, c.lat, 'gu']));
+  else if (z >= 12) KSIDO.forEach(d => cand.push([1e8 + d.n, d.label, d.lon, d.lat, 'gu sido']));   // 한국을 처음 보면 시·도까지만
   if (z >= 6) cand.push([1e9, '독도', 131.867, 37.242, 'dong isle']);
   cand.sort((a, b) => b[0] - a[0]);
   let out = '', n = 0;
@@ -1266,13 +1267,12 @@ function renderPlaceLabels(center, boxes) {
     if (d3.geoDistance([lon, lat], center) > 1.4) continue;
     const [x, y] = proj([lon, lat]);
     if (x < 6 || y < 6 || x > W - 6 || y > H - 6) continue;
-    const w = plW(name), dotted = cls !== 'gu';
-    if (cls === 'gu' && S.zoom >= 6 && S.zoom < 9 && KCITY_BY.get(name).n < 25) continue;   // 아주 작게 보일 땐 큰 시만
+    const w = plW(name) * (cls === 'gu sido' ? 1.3 : 1), dotted = !cls.startsWith('gu');
     const b = dotted ? [x - 3, y - 7, x + w + 8, y + 7] : [x - w / 2 - 3, y - 8, x + w / 2 + 3, y + 8];
     if (boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
     boxes.push(b); n++;
     out += dotted ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" class="pdot"/><text x="${(x + 5).toFixed(1)}" y="${y.toFixed(1)}" class="plabel ${cls}">${esc(name)}</text>`
-      : `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="plabel gu">${esc(name)}</text>`;
+      : `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="plabel ${cls}">${esc(name)}</text>`;
   }
   gPL.innerHTML = out;
 }
@@ -1470,11 +1470,23 @@ function handleGlobeClick(e) {
   const f = features.find(ft => d3.geoContains(ft, ll));
   if (!f) { toast('바다예요. 나라를 눌러 주세요'); return; }
   Sound.play('click');
-  if (f.key === '410' && S.zoom < 6) {   // 대한민국: 먼저 시·군 단위로 확대 → 시를 누르면 엽서 쓰기 (동은 검색으로)
-    const minWH = Math.min(W, H), R0 = proj.scale() / S.zoom;
-    zoomTo(127.8, 35.9, clamp(.85 * minWH / (R0 * 5.4 * Math.PI / 180), 1, ZMAX));
-    if (!queueTips(['korea'], true)) toast('도시를 눌러 엽서를 써 보세요');
+  if (f.key === '410' && S.zoom < 6) {   // 대한민국: 먼저 나라 전체(시·도) → 도를 누르면 시·군 → 시·군을 누르면 엽서 (동은 검색으로)
+    zoomTo(127.8, 35.9, zoomForSpan(5.4));
+    if (!queueTips(['korea'], true)) toast('시·도를 누르면 더 가까이 볼 수 있어요');
     return;
+  }
+  if (f.key === '410' && S.zoom < KR_SGG_Z) {
+    const near = nearestPlace('410', ll[0], ll[1]), d = near && KSIDO.find(q => q.sub === near.sub);
+    if (d && d.cities.length > 1) { zoomToSido(d); return; }   // 서울·부산 같은 특별·광역시는 하나라서 바로 엽서 시트로
+  }
+  if (f.key !== '410') {   // 다른 나라도 멀리서 누르면 먼저 그 나라를 화면 가득 가운데로
+    const fit = countryFit(f, ll);
+    if (S.zoom < fit.z * .6) {
+      zoomTo(fit.c[0], fit.c[1], fit.z);
+      $('#globeLive').textContent = `${f.ko}로 이동했어요. 도시를 누르면 엽서를 보고 쓸 수 있어요`;
+      if (!fitTipShown) { fitTipShown = true; toast('도시를 누르면 그곳 엽서를 보고 쓸 수 있어요'); }
+      return;
+    }
   }
   openCountrySheet(f, ll);   // 바로 쓰기로 가지 않고, 그 나라 엽서를 먼저 보여 줘요 (핀을 보려다 쓰기가 열리는 실수 방지)
 }
@@ -1529,6 +1541,40 @@ const citiesLoad = citiesReady ? Promise.resolve() : WL_LOAD('data/cities.json')
 const KCITY = PLACES.filter(p => p.kr).map(p => ({ name: p.name, sub: p.sub, lon: p.lon, lat: p.lat, n: p.n, x0: p.bb[0], y0: p.bb[1], x1: p.bb[2], y1: p.bb[3], p }));
 const KCITY_BY = new Map(KCITY.map(c => [c.name, c]));   // 이름이 같은 시가 있어도 라벨 크기 판단용이라 괜찮아요
 const KR_DONG_Z = 45;
+/* 대한민국 확대 단계: 처음엔 시·도(17곳) → 더 확대하거나 도를 누르면 시·군 */
+const KR_SGG_Z = 30;
+const SIDO_LABEL = { '경기도': ['경기', 127.3, 37.15], '강원특별자치도': ['강원', 128.3, 37.7], '충청북도': ['충북', 127.75, 36.75], '충청남도': ['충남', 126.62, 36.42],
+  '전북특별자치도': ['전북', 127.1, 35.72], '전라남도': ['전남', 126.95, 34.85], '경상북도': ['경북', 128.75, 36.35], '경상남도': ['경남', 128.25, 35.3], '제주특별자치도': ['제주', 126.55, 33.38], '인천광역시': ['인천', 126.5, 37.45] };
+const KSIDO = [...new Set(KCITY.map(c => c.sub))].map(sub => {
+  const cs = KCITY.filter(c => c.sub === sub), L = SIDO_LABEL[sub];
+  return { sub, cities: cs, n: cs.reduce((a, c) => a + c.n, 0), label: L ? L[0] : (SIDO_SHORT[sub] || sub), lon: L ? L[1] : cs[0].lon, lat: L ? L[2] : cs[0].lat };
+});
+/* 도를 누르면 그 도의 시·군이 화면에 가득 차게 (울릉군처럼 멀리 떨어진 섬은 범위에서 빼요) */
+function zoomToSido(d) {
+  const cs = d.cities.filter(c => c.name !== '울릉군');
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  cs.forEach(c => { x0 = Math.min(x0, c.lon); y0 = Math.min(y0, c.lat); x1 = Math.max(x1, c.lon); y1 = Math.max(y1, c.lat); });
+  const lat = (y0 + y1) / 2, span = Math.max((x1 - x0) * Math.cos(lat * Math.PI / 180), y1 - y0) + .7;
+  return zoomTo((x0 + x1) / 2, lat, Math.max(zoomForSpan(span), KR_SGG_Z * 1.05));
+}
+/* 다른 나라: 누른 땅이 꽤 크면 그 땅, 작은 섬이면 본토(가장 큰 땅)가 화면에 가득 차게 */
+function countryFit(f, ll) {
+  const g = f.geometry, polys = g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates];
+  let best = polys[0], ba = -1, hit = null, ha = 0;
+  polys.forEach(c => {
+    const P = { type: 'Polygon', coordinates: c }, a = d3.geoArea(P);
+    if (a > ba) { ba = a; best = c; }
+    if (ll && d3.geoContains(P, ll)) { hit = c; ha = a; }
+  });
+  const main = { type: 'Polygon', coordinates: hit && ha > ba * .25 ? hit : best };
+  const [[x0, y0], [x1, y1]] = d3.geoBounds(main); let dx = x1 - x0; if (dx < 0) dx += 360;
+  let c = [x0 + dx / 2, (y0 + y1) / 2]; if (c[0] > 180) c[0] -= 360;
+  if (!d3.geoContains(main, c)) c = d3.geoCentroid(main);
+  const R0 = proj.scale() / S.zoom, rad = Math.PI / 180, cosL = Math.max(.2, Math.cos(c[1] * rad));
+  const z = Math.min(.88 * W / (R0 * Math.max(dx * cosL, .05) * rad), .78 * H / (R0 * Math.max(y1 - y0, .05) * rad));
+  return { c, z: clamp(z, 1, 60) };
+}
+let fitTipShown = false;
 const normName = t => String(t || '').toLowerCase().replace(/\s+/g, '').replace(/[0-9·.\-]/g, '').replace(/제(?=동$)/, '');
 function nearestPlace(key, lon, lat) {
   const list = placesByKey.get(key) || [];
@@ -1850,7 +1896,7 @@ const TIPS = {
   globe: { text: 'Tap a country you visited\nto write yourself a postcard.', at: () => { const r = $('#globeWrap').getBoundingClientRect(); return { left: r.left + r.width / 2 - 1, top: r.top + r.height * .5, width: 2, height: 2 }; }, place: 'top' },
   search: { text: 'Search a place\nand the globe flies there.', at: () => ($('#gsIn').offsetParent ? $('#gsIn') : $('#gsBtn')).getBoundingClientRect(), place: 'bottom' },
   more: { text: 'Try sample postcards\nor back up your records.', at: () => $('#btnMore').getBoundingClientRect(), place: 'bottom' },
-  korea: { text: 'Korea goes down to cities.\nSearch neighborhoods in the postcard.', at: () => { const r = $('#globeWrap').getBoundingClientRect(); return { left: r.left + r.width / 2 - 1, top: r.top + 40, width: 2, height: 2 }; }, place: 'bottom' },
+  korea: { text: 'Tap a province to see its cities.\nSearch neighborhoods in the postcard.', at: () => { const r = $('#globeWrap').getBoundingClientRect(); return { left: r.left + r.width / 2 - 1, top: r.top + 40, width: 2, height: 2 }; }, place: 'bottom' },
   paper: { text: 'Postcards earn letter paper.\nTap me to unlock new outfits.', at: () => $('#postman').getBoundingClientRect(), place: 'top' },
   album: { text: 'Your flower stamps\nlive here.', at: () => $('#btnAlbum').getBoundingClientRect(), place: 'bottom' },
 };

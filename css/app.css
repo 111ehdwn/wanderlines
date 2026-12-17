@@ -1523,3 +1523,5 @@ body.sheet-open .fab,body.panel-open .fab,body.welcome-open .fab{display:none}
 .tmap text{font:700 11px var(--mono);fill:var(--ink)}
 @media (max-width:720px){.abview{margin:0 16px 8px}.tstamps .pwrap{width:46px}}
 .albumview:has(.abview){grid-template-rows:auto auto auto 1fr}
+/* 한국 시·도 이름 (처음 한국을 볼 때) */
+.plabel.gu.sido{font-size:14px;font-weight:800;fill:#2b2b2b;stroke-width:3.2px;letter-spacing:.02em}
