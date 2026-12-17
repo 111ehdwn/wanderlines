@@ -909,13 +909,14 @@ function cullIndex(lines) {   // 선마다 중심 단위벡터 xyz + cos·sin(�
 const lazyData = {};
 function needData(name, url, pick) {
   if (window[name]) return window[name];
-  if (!lazyData[url]) lazyData[url] = WL_LOAD(url).then(d => { pick(d); a2Key = ''; updateAdm(); }).catch(() => { setTimeout(() => { delete lazyData[url]; }, 5000); });
+  if (!lazyData[url]) lazyData[url] = WL_LOAD(url).then(d => { pick(d); a2Key = ''; updateAdm(); labelKey = ''; if (typeof scheduleLabels === 'function') scheduleLabels(); }).catch(() => { setTimeout(() => { delete lazyData[url]; }, 5000); });
   return null;
 }
 const krLines = () => needData('__KR_SIDO__', 'data/kr-lines.json', d => { window.__KR_SGG__ = d.sgg; window.__KR_SIDO__ = d.sido; });
 const ADM = [
   // 해외는 주·도 경계선까지만 그려요. 시군구급 선(geoBoundaries)은 도시 이름(GeoNames 점)과 출처가 달라 서로 맞지 않아서 뺐어요
-  { src: () => (needData('__ADM1__', 'data/adm1.json', d => { window.__ADM1__ = d; }) || null) && arcCoords(window.__ADM1__), min: 2.2, max: Infinity, w: .55, a: .35 },
+  // 대한민국 안의 선은 한국 자료(시·도·시군)로 그리니, 세계 자료의 한국 선은 빼요 (출처가 달라 두 겹으로 어긋나 보여요)
+  { src: () => (needData('__ADM1__', 'data/adm1.json', d => { window.__ADM1__ = d; }) || null) && arcCoords(window.__ADM1__).filter(c => !d3.geoContains(featByKey['410'], c[c.length >> 1])), min: 2.2, max: Infinity, w: .55, a: .35 },
   { src: () => krLines() && window.__KR_SGG__ && admLines(window.__KR_SGG__).coordinates, min: 26, max: Infinity, w: .5, a: .38 },
   { src: () => krLines() && admLines(window.__KR_SIDO__).coordinates, min: 2.2, max: Infinity, w: .85, a: .55 },
 ];
@@ -958,7 +959,121 @@ function drawAdm(pick) {
     ctx.lineWidth = L.w; ctx.strokeStyle = `rgba(29,29,31,${L.a})`; ctx.stroke();
   }
 }
-svg.append(elDefs, elSphere, elGrat, gCountries, gPhotos, gPatches, elRoute, elRim, gLabels);
+/* ---------- 경계선으로 나뉜 칸 계산 ----------
+   지도 데이터에는 도·시군의 '선'만 있어서, 멈춘 화면을 한 장 그려 선으로 둘러싸인 칸을 찾아요.
+   이 칸으로 ① 글자가 경계선을 넘지 않게 맞추고 ② 마우스를 올린 도를 떠오르게 해요 */
+const RG = { ok: false, sc: 1, w: 0, h: 0, lab: null, reg: [] };
+const rgCanvas = document.createElement('canvas');
+let borderMesh = null;
+function buildRegions() {
+  RG.ok = false;
+  if (!W || !H) return;
+  const sc = Math.min(2, window.devicePixelRatio || 1), w = Math.round(W * sc), h = Math.round(H * sc);
+  if (rgCanvas.width !== w || rgCanvas.height !== h) { rgCanvas.width = w; rgCanvas.height = h; }
+  const ctx = rgCanvas.getContext('2d', { willReadFrequently: true });
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h); ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  const path = d3.geoPath(proj, ctx);
+  ctx.beginPath(); features.forEach(f => path(S.zoom < 3 ? (f.lite || f) : f)); ctx.fillStyle = '#0000ff'; ctx.fill();   // 땅
+  ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#00ff00'; ctx.stroke();   // 해안선도 벽 (도 경계선이 해안에 딱 닿지 않아도 칸이 새지 않게)
+  if (!borderMesh) borderMesh = topojson.mesh(TOPO, TOPO.objects.countries, (a, b) => a !== b);                       // 나라 사이 국경 (해안선은 빼요)
+  ctx.beginPath(); path(borderMesh);
+  if (S.zoom >= 2.2) for (const [, lines] of pickAdm()) path({ type: 'MultiLineString', coordinates: lines });
+  ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.strokeStyle = '#ff0000'; ctx.stroke();
+  const d = ctx.getImageData(0, 0, w, h).data, n = w * h, lab = new Int32Array(n);
+  for (let i = 0, k = 0; i < n; i++, k += 4) lab[i] = d[k + 3] < 90 ? -1 : d[k] > d[k + 1] && d[k] > d[k + 2] ? 0 : d[k + 1] > d[k + 2] ? -3 : -2;   // -1 바다, 0 경계선, -3 해안선, -2 아직 모르는 땅
+  const reg = [null], st = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (lab[i] !== -2) continue;
+    const id = reg.length; let top = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, cnt = 0;
+    st[top++] = i; lab[i] = id;
+    while (top) {
+      const j = st[--top], x = j % w, y = (j - x) / w; cnt++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && lab[j - 1] === -2) { lab[j - 1] = id; st[top++] = j - 1; }
+      if (x < w - 1 && lab[j + 1] === -2) { lab[j + 1] = id; st[top++] = j + 1; }
+      if (y > 0 && lab[j - w] === -2) { lab[j - w] = id; st[top++] = j - w; }
+      if (y < h - 1 && lab[j + w] === -2) { lab[j + w] = id; st[top++] = j + w; }
+    }
+    reg.push({ x0, y0, x1, y1, cnt });
+  }
+  Object.assign(RG, { ok: true, sc, w, h, lab, reg });
+}
+/* 화면 좌표(x, y)의 칸 번호: 경계선 위면 가까운 칸 */
+function rgAt(x, y) {
+  if (!RG.ok) return undefined;
+  const X = Math.round(x * RG.sc), Y = Math.round(y * RG.sc);
+  if (X < 0 || Y < 0 || X >= RG.w || Y >= RG.h) return -1;
+  const v = RG.lab[Y * RG.w + X]; if (v !== 0 && v !== -3) return v;
+  for (let r = 1; r <= 3; r++) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
+    const xx = X + dx, yy = Y + dy; if (xx < 0 || yy < 0 || xx >= RG.w || yy >= RG.h) continue;
+    const u = RG.lab[yy * RG.w + xx]; if (u > 0) return u;
+  }
+  return 0;
+}
+/* 글자 상자가 칸 id 안에만 있나요? (바다로 나가는 건 괜찮고, 경계선이나 다른 칸을 넘으면 안 돼요) */
+function boxInside(x0, y0, x1, y1, id) {
+  if (!RG.ok || id === undefined || id <= 0) return true;
+  const sc = RG.sc, X0 = Math.max(0, Math.floor(x0 * sc)), X1 = Math.min(RG.w - 1, Math.ceil(x1 * sc)), Y0 = Math.max(0, Math.floor(y0 * sc)), Y1 = Math.min(RG.h - 1, Math.ceil(y1 * sc));
+  if (X0 > X1 || Y0 > Y1) return false;
+  for (let y = Y0; y <= Y1; y += 2) for (let x = X0; x <= X1; x += 2) { const v = RG.lab[y * RG.w + x]; if (v !== id && v > -1 || v === 0) return false; }
+  for (let y = Y0; y <= Y1; y += 2) { const v = RG.lab[y * RG.w + X1]; if (v !== id && v > -1 || v === 0) return false; }
+  return true;
+}
+/* 마우스를 올린 도(칸)를 살짝 떠오르게: 윗면 + 옆면 + 그림자를 한 장의 그림으로 만들어 글자 아래에 깔아요 */
+const liftImg = document.createElementNS(svgNS, 'image'); liftImg.setAttribute('class', 'lift'); liftImg.setAttribute('aria-hidden', 'true'); liftImg.style.display = 'none';
+let liftId = 0, hoverF = null;
+function clearLift() { if (liftId) { liftId = 0; liftImg.style.display = 'none'; liftImg.removeAttribute('href'); } }
+function drawLift(id, f) {
+  const r = RG.reg[id]; if (!r || r.cnt > RG.w * RG.h * .55) { clearLift(); return; }   // 화면을 거의 다 덮는 칸은 띄우지 않아요
+  liftId = id;
+  const sc = RG.sc, L = Math.round(6 * sc), pad = Math.round(14 * sc), lab = RG.lab, w = RG.w;
+  const bx0 = Math.max(0, r.x0 - 1), by0 = Math.max(0, r.y0 - 1), bx1 = Math.min(w - 1, r.x1 + 1), by1 = Math.min(RG.h - 1, r.y1 + 1);
+  const mw = bx1 - bx0 + 1, mh = by1 - by0 + 1;
+  const inR = (x, y) => x >= 0 && y >= 0 && x < w && y < RG.h && lab[y * w + x] === id;
+  /* 칸 + 맞닿은 경계선 → 틈 메우기(넓혔다 좁히기) → 바깥 테두리만 선으로. 안쪽에 끊긴 선이 남아도 윗면은 깨끗해요 */
+  let M = new Uint8Array(mw * mh);
+  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+    const v = lab[y * w + x], wall = v === 0 || v === -3;
+    if (v === id || (wall && (inR(x - 1, y) || inR(x + 1, y) || inR(x, y - 1) || inR(x, y + 1)))) M[(y - by0) * mw + (x - bx0)] = 1;
+  }
+  const morph = (src, rad, grow) => {   // 가로·세로로 나눠 넓히기(grow) / 좁히기
+    const t = new Uint8Array(mw * mh), o = new Uint8Array(mw * mh);
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { let v = grow ? 0 : 1; for (let k = -rad; k <= rad; k++) { const xx = x + k; const u = xx < 0 || xx >= mw ? 0 : src[y * mw + xx]; if (grow ? u : !u) { v = grow ? 1 : 0; break; } } t[y * mw + x] = v; }
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { let v = grow ? 0 : 1; for (let k = -rad; k <= rad; k++) { const yy = y + k; const u = yy < 0 || yy >= mh ? 0 : t[yy * mw + x]; if (grow ? u : !u) { v = grow ? 1 : 0; break; } } o[y * mw + x] = v; }
+    return o;
+  };
+  const rad = Math.round(2 * sc), grown = morph(M, rad, true), closed = morph(grown, rad, false);
+  for (let i = 0; i < M.length; i++) if (M[i]) closed[i] = 1;   // 원래 칸은 그대로
+  M = closed;
+  const mask = new ImageData(mw, mh), edge = new ImageData(mw, mh);
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+    const i = y * mw + x; if (!M[i]) continue;
+    mask.data[i * 4 + 3] = 255;
+    if (x === 0 || y === 0 || x === mw - 1 || y === mh - 1 || !M[i - 1] || !M[i + 1] || !M[i - mw] || !M[i + mw]) edge.data[i * 4 + 3] = 255;
+  }
+  const tint = (img, color) => { const c = document.createElement('canvas'); c.width = mw; c.height = mh; const g = c.getContext('2d'); g.putImageData(img, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, mw, mh); return c; };
+  const visited = S.postcards.some(p => p.countryKey === (f && f.key));
+  const topC = visited ? (getComputedStyle(document.documentElement).getPropertyValue('--visited').trim() || '#d4899c') : '#ffffff';
+  const top = tint(mask, topC), side = tint(mask, visited ? '#9c5a6c' : '#c9c0b4'), ink = tint(edge, '#1d1d1f');
+  const out = document.createElement('canvas'); out.width = mw + pad * 2; out.height = mh + pad * 2 + L;
+  const g = out.getContext('2d');
+  g.shadowColor = 'rgba(40,20,30,.28)'; g.shadowBlur = 12 * sc; g.shadowOffsetY = 5 * sc;
+  g.drawImage(side, pad, pad + L); g.shadowColor = 'transparent';
+  for (let i = L - 1; i >= 1; i--) g.drawImage(side, pad, pad + i);   // 옆면(두께)
+  g.drawImage(top, pad, pad); g.drawImage(ink, pad, pad);             // 윗면 + 테두리
+  liftImg.setAttribute('href', out.toDataURL());
+  liftImg.setAttribute('x', ((bx0 - pad) / sc).toFixed(2)); liftImg.setAttribute('y', ((by0 - pad - L) / sc).toFixed(2));
+  liftImg.setAttribute('width', (out.width / sc).toFixed(2)); liftImg.setAttribute('height', (out.height / sc).toFixed(2));
+  liftImg.style.display = '';
+  liftImg.classList.remove('pop'); liftImg.getBoundingClientRect(); liftImg.classList.add('pop');   // 떠오르는 움직임을 처음부터
+}
+function liftAt(ev) {
+  if (ev.pointerType !== 'mouse' || drag || !RG.ok || S.zoom < 2.2 || !hoverF) { clearLift(); return; }
+  const r = wrap.getBoundingClientRect(), id = rgAt(ev.clientX - r.left, ev.clientY - r.top);
+  if (!id || id < 0) { clearLift(); return; }
+  if (id !== liftId) drawLift(id, hoverF);
+}
+svg.append(elDefs, elSphere, elGrat, gCountries, gPhotos, gPatches, elRoute, elRim, liftImg, gLabels);
 const photoLayers = new Map();   // 나라 → 사진 레이어 (나라 모양으로 잘린 사진)
 function updatePhotos(active) {
   const keep = new Set();
@@ -1115,9 +1230,9 @@ function countryCover(key, latest) {
 const countryEls = features.map(f => {
   const p = document.createElementNS(svgNS, 'path');
   p.setAttribute('class', 'country');
-  p.addEventListener('pointerenter', ev => { if (drag) return; p.classList.add('hover'); showTip(f.en, ev, f); });
-  p.addEventListener('pointermove', ev => { if (!drag) showTip(f.en, ev, f); });
-  p.addEventListener('pointerleave', () => { p.classList.remove('hover'); $('#tooltip').hidden = true; });
+  p.addEventListener('pointerenter', ev => { if (drag) return; hoverF = f; p.classList.add('hover'); showTip(f.en, ev, f); });
+  p.addEventListener('pointermove', ev => { if (!drag) { hoverF = f; showTip(f.en, ev, f); liftAt(ev); } });
+  p.addEventListener('pointerleave', () => { p.classList.remove('hover'); $('#tooltip').hidden = true; if (hoverF === f) { hoverF = null; clearLift(); } });
   gCountries.appendChild(p);
   return p;
 });
@@ -1251,6 +1366,8 @@ const gPL = document.createElementNS(svgNS, 'g'); gPL.setAttribute('class', 'pla
 const PL_FONT = '400 11px -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const plWidth = new Map();
 const plW = t => { if (!plWidth.has(t)) { measureCtx.font = PL_FONT; plWidth.set(t, measureCtx.measureText(t).width); measureCtx.font = LABEL_FONT; } return plWidth.get(t); };
+/* 이름을 옮겨 볼 자리: 원래 자리에서 가까운 순서 (반지름 45px, 5px 간격) */
+const NEAR_OFFS = (() => { const o = []; for (let y = -45; y <= 45; y += 5) for (let x = -45; x <= 45; x += 5) if (x * x + y * y <= 2025) o.push([x, y]); return o.sort((a, b) => (a[0] ** 2 + a[1] ** 2) - (b[0] ** 2 + b[1] ** 2)); })();
 function renderPlaceLabels(center, boxes) {
   const z = S.zoom, cand = [];
   const thr = z < 2.6 ? Infinity : z < 4 ? 2000 : z < 7 ? 700 : z < 12 ? 250 : 100;   // 확대할수록 작은 도시까지
@@ -1267,12 +1384,35 @@ function renderPlaceLabels(center, boxes) {
     if (d3.geoDistance([lon, lat], center) > 1.4) continue;
     const [x, y] = proj([lon, lat]);
     if (x < 6 || y < 6 || x > W - 6 || y > H - 6) continue;
-    const w = plW(name) * (cls === 'gu sido' ? 1.3 : 1), dotted = !cls.startsWith('gu');
-    const b = dotted ? [x - 3, y - 7, x + w + 8, y + 7] : [x - w / 2 - 3, y - 8, x + w / 2 + 3, y + 8];
-    if (boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
-    boxes.push(b); n++;
-    out += dotted ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" class="pdot"/><text x="${(x + 5).toFixed(1)}" y="${y.toFixed(1)}" class="plabel ${cls}">${esc(name)}</text>`
-      : `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="plabel ${cls}">${esc(name)}</text>`;
+    const w0 = plW(name) * (cls === 'gu sido' ? 1.3 : 1), dotted = !cls.startsWith('gu'), id = rgAt(x, y), base = cls === 'gu sido' ? 14 : 11.5;
+    /* 글자가 경계선을 넘으면: 점 왼쪽에 두기 → 글자 줄이기(최소 약 8px) → 그래도 안 되면 숨겨요 */
+    let pick = null;
+    const hit = b => boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    for (const k of [1, .88, .76, .68]) {
+      const w = w0 * k, hh = 6 * k;
+      if (dotted) {
+        for (const side of ['r', 'l']) {
+          const tx = side === 'r' ? x + 5 : x - 5 - w;
+          if (!boxInside(tx, y - hh, tx + w, y + hh, id)) continue;
+          const b = side === 'r' ? [x - 3, y - hh - 1, tx + w + 3, y + hh + 1] : [tx - 3, y - hh - 1, x + 3, y + hh + 1];
+          if (!hit(b)) { pick = { b, k, side, x, y }; break; }
+        }
+      } else {   // 시·도·시군 이름: 그 자리가 안 맞으면 같은 칸 안의 가까운 자리로 옮겨요
+        for (const [ox, oy] of id > 0 ? NEAR_OFFS : [[0, 0]]) {
+          const px = x + ox, py = y + oy;
+          if (ox || oy) { if (rgAt(px, py) !== id) continue; }
+          if (!boxInside(px - w / 2, py - hh, px + w / 2, py + hh, id)) continue;
+          const b = [px - w / 2 - 3, py - hh - 2, px + w / 2 + 3, py + hh + 2];
+          if (!hit(b)) { pick = { b, k, side: 'c', x: px, y: py }; break; }
+        }
+      }
+      if (pick) break;
+    }
+    if (!pick) continue;
+    boxes.push(pick.b); n++;
+    const fs = pick.k < 1 ? ` style="font-size:${(base * pick.k).toFixed(1)}px"` : '';
+    out += dotted ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" class="pdot"/><text x="${(pick.side === 'r' ? x + 5 : x - 5).toFixed(1)}" y="${y.toFixed(1)}" class="plabel ${cls}${pick.side === 'l' ? ' pleft' : ''}"${fs}>${esc(name)}</text>`
+      : `<text x="${pick.x.toFixed(1)}" y="${pick.y.toFixed(1)}" class="plabel ${cls}"${fs}>${esc(name)}</text>`;
   }
   gPL.innerHTML = out;
 }
@@ -1280,9 +1420,9 @@ let labelTimer = 0, labelKey = '';
 function scheduleLabels() {         // 지구본이 움직이면 이름을 잠시 숨겼다가, 멈추면 다시 계산해서 보여줘요
   const key = [S.rot[0].toFixed(3), S.rot[1].toFixed(3), S.zoom.toFixed(3), W, H, cx()].join();
   if (key === labelKey && !labelTimer) return;
-  labelKey = key;
+  labelKey = key; RG.ok = false; clearLift();
   gLabels.classList.add('moving'); clearTimeout(labelTimer);
-  labelTimer = setTimeout(() => { labelTimer = 0; renderLabels(); gLabels.classList.remove('moving'); }, 140);
+  labelTimer = setTimeout(() => { labelTimer = 0; buildRegions(); renderLabels(); gLabels.classList.remove('moving'); }, 140);
 }
 const labelOf = new Map(labelInfo.map(L => [L.f, L]));
 function showTip(text, ev, f) {
@@ -1470,8 +1610,8 @@ function handleGlobeClick(e) {
   const f = features.find(ft => d3.geoContains(ft, ll));
   if (!f) { toast('바다예요. 나라를 눌러 주세요'); return; }
   Sound.play('click');
-  if (f.key === '410' && S.zoom < 6) {   // 대한민국: 먼저 나라 전체(시·도) → 도를 누르면 시·군 → 시·군을 누르면 엽서 (동은 검색으로)
-    zoomTo(127.8, 35.9, zoomForSpan(5.4));
+  if (f.key === '410' && (S.zoom < 6 || S.focusKey !== '410')) {   // 대한민국: 먼저 나라 전체(시·도) → 도를 누르면 시·군 → 시·군을 누르면 엽서 (동은 검색으로)
+    S.focusKey = '410'; zoomTo(127.8, 35.9, zoomForSpan(5.4));
     if (!queueTips(['korea'], true)) toast('시·도를 누르면 더 가까이 볼 수 있어요');
     return;
   }
@@ -1481,8 +1621,8 @@ function handleGlobeClick(e) {
   }
   if (f.key !== '410') {   // 다른 나라도 멀리서 누르면 먼저 그 나라를 화면 가득 가운데로
     const fit = countryFit(f, ll);
-    if (S.zoom < fit.z * .6) {
-      zoomTo(fit.c[0], fit.c[1], fit.z);
+    if (S.focusKey !== f.key || S.zoom < fit.z * .6) {   // 처음 누른 나라는 늘 먼저 나라 전체를 가운데로
+      S.focusKey = f.key; zoomTo(fit.c[0], fit.c[1], fit.z);
       $('#globeLive').textContent = `${f.ko}로 이동했어요. 도시를 누르면 엽서를 보고 쓸 수 있어요`;
       if (!fitTipShown) { fitTipShown = true; toast('도시를 누르면 그곳 엽서를 보고 쓸 수 있어요'); }
       return;
@@ -1557,19 +1697,21 @@ function zoomToSido(d) {
   const lat = (y0 + y1) / 2, span = Math.max((x1 - x0) * Math.cos(lat * Math.PI / 180), y1 - y0) + .7;
   return zoomTo((x0 + x1) / 2, lat, Math.max(zoomForSpan(span), KR_SGG_Z * 1.05));
 }
-/* 다른 나라: 누른 땅이 꽤 크면 그 땅, 작은 섬이면 본토(가장 큰 땅)가 화면에 가득 차게 */
+/* 다른 나라: 본토와 그 가까이 모인 큰 섬들(일본 혼슈·홋카이도·규슈…)이 화면에 가득 차게.
+   멀리 떨어진 해외 영토(프랑스령 기아나, 알래스카…)는 빼고, 그런 곳을 직접 누르면 그 땅에 맞춰요 */
 function countryFit(f, ll) {
-  const g = f.geometry, polys = g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates];
-  let best = polys[0], ba = -1, hit = null, ha = 0;
-  polys.forEach(c => {
-    const P = { type: 'Polygon', coordinates: c }, a = d3.geoArea(P);
-    if (a > ba) { ba = a; best = c; }
-    if (ll && d3.geoContains(P, ll)) { hit = c; ha = a; }
+  const g = f.geometry, polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map(c => {
+    const P = { type: 'Polygon', coordinates: c }; return { c, P, a: d3.geoArea(P), m: d3.geoCentroid(P) };
   });
-  const main = { type: 'Polygon', coordinates: hit && ha > ba * .25 ? hit : best };
+  const big = polys.reduce((x, y) => (y.a > x.a ? y : x));
+  const [[bx0, by0], [bx1, by1]] = d3.geoBounds(big.P);
+  const reach = Math.max(1500, 1.2 * 6371 * d3.geoDistance([bx0, by0], [bx1, by1]) / 2);   // km
+  const near = polys.filter(p => p.a >= big.a * .02 && d3.geoDistance(p.m, big.m) * 6371 <= reach);
+  const hit = ll && polys.find(p => d3.geoContains(p.P, ll));
+  const use = hit && !near.includes(hit) && hit.a >= big.a * .05 ? [hit] : near;
+  const main = { type: 'MultiPolygon', coordinates: use.map(p => p.c) };
   const [[x0, y0], [x1, y1]] = d3.geoBounds(main); let dx = x1 - x0; if (dx < 0) dx += 360;
-  let c = [x0 + dx / 2, (y0 + y1) / 2]; if (c[0] > 180) c[0] -= 360;
-  if (!d3.geoContains(main, c)) c = d3.geoCentroid(main);
+  const c = [x0 + dx / 2, (y0 + y1) / 2]; if (c[0] > 180) c[0] -= 360;   // 범위의 가운데 (바다여도 괜찮아요)
   const R0 = proj.scale() / S.zoom, rad = Math.PI / 180, cosL = Math.max(.2, Math.cos(c[1] * rad));
   const z = Math.min(.88 * W / (R0 * Math.max(dx * cosL, .05) * rad), .78 * H / (R0 * Math.max(y1 - y0, .05) * rad));
   return { c, z: clamp(z, 1, 60) };
@@ -3695,7 +3837,7 @@ async function init() {
   retryPendingRates();
 }
 init();
-window.__WL__ = { zoomTo, searchAll, romanize, S, DB, features, featByKey, proj, render, rotateTo, postmanSVG, stampSVG, fetchRate, drawA2: () => drawAdm(pickAdm()), dbg: () => labelInfo.filter(L => ["408","410","643"].includes(L.f.key)).map(L => { const r = projRings(L.m); const p = innerPoint(r); return [L.f.en, Math.round(gpath.area(L.m)), Math.round(L.w), r.length, p && [Math.round(p.x), Math.round(p.y), p.d.toFixed(1)], p && fits(p.x, p.y, L.w, r), d3.geoDistance(d3.geoCentroid(L.m), [-S.rot[0], -S.rot[1]]).toFixed(2)]; }) };   // 테스트용
+window.__WL__ = { RG, rgCanvas, rgAt, zoomTo, searchAll, romanize, S, DB, features, featByKey, proj, render, rotateTo, postmanSVG, stampSVG, fetchRate, drawA2: () => drawAdm(pickAdm()), dbg: () => labelInfo.filter(L => ["408","410","643"].includes(L.f.key)).map(L => { const r = projRings(L.m); const p = innerPoint(r); return [L.f.en, Math.round(gpath.area(L.m)), Math.round(L.w), r.length, p && [Math.round(p.x), Math.round(p.y), p.d.toFixed(1)], p && fits(p.x, p.y, L.w, r), d3.geoDistance(d3.geoCentroid(L.m), [-S.rot[0], -S.rot[1]]).toFixed(2)]; }) };   // 테스트용
 }).catch(err => {
   console.error(err);
   const b = document.getElementById('bootErr');
