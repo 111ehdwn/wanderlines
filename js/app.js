@@ -2757,6 +2757,39 @@ $('#mStamps').onclick = () => {
   shareImage(() => stampsImage(y), `wanderlines-stamps-${y}.jpg`, `${y}년에 모은 우표`);
 };
 
+/* ---------- 12-0. 여행 묶기: 31일 안에 이어서 쓴 엽서는 한 번의 여행 (지구본의 여행 동선과 같은 규칙) ---------- */
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+function tripGroups(list) {   // list: 날짜 순
+  const trips = []; let cur = null;
+  list.forEach(p => {
+    if (!cur || dayDiff(cur.end, p.date) > ROUTE_DAYS) trips.push(cur = { id: p.id, list: [], start: p.date, end: p.date });
+    cur.list.push(p); if (p.date > cur.end) cur.end = p.date;
+  });
+  trips.forEach(t => { t.keys = [...new Set(t.list.map(p => p.countryKey))]; });
+  return trips;
+}
+const SEASON_KO = m => m >= 3 && m <= 5 ? '봄' : m >= 6 && m <= 8 ? '여름' : m >= 9 && m <= 11 ? '가을' : '겨울';
+function tripName(t) {
+  const own = (S.settings.tripNames || {})[t.id];
+  if (own) return own;
+  const names = t.keys.map(k => (featByKey[k] || {}).ko || '');
+  return `${t.start.slice(0, 4)} ${SEASON_KO(+t.start.slice(5, 7))} · ${names.slice(0, 2).join('·')}${names.length > 2 ? ` 외 ${names.length - 2}곳` : ''}`;
+}
+/* 여행 경로 지도: 그 여행의 장소들을 날짜 순서대로 점선으로 이어요 */
+function tripMapSVG(t) {
+  const W = 600, H = 250, pts = [];
+  t.list.forEach(p => { const ll = placeLL(p); const last = pts[pts.length - 1]; if (!last || d3.geoDistance(last, ll) > 1e-4) pts.push(ll); });
+  let spread = 0; pts.forEach(a => pts.forEach(b => { spread = Math.max(spread, d3.geoDistance(a, b)); }));
+  const pad = Math.max(.6, spread * 180 / Math.PI * .18), mid = d3.geoCentroid({ type: 'MultiPoint', coordinates: pts });
+  const box = []; pts.forEach(([x, y]) => box.push([x - pad, y - pad], [x + pad, y + pad], [x - pad, y + pad], [x + pad, y - pad]));
+  const pr = d3.geoMercator().rotate([-mid[0], 0]).fitExtent([[24, 24], [W - 24, H - 24]], { type: 'MultiPoint', coordinates: box }).clipExtent([[0, 0], [W, H]]);
+  const path = d3.geoPath(pr), inTrip = new Set(t.keys);
+  const land = features.map(f => { const d = path(inTrip.has(f.key) ? f : (f.lite || f)); return d ? `<path d="${d}" class="${inTrip.has(f.key) ? 'tin' : 'tout'}"/>` : ''; }).join('');
+  const route = pts.length > 1 ? `<path d="${path({ type: 'LineString', coordinates: pts })}" class="troute"/>` : '';
+  const dots = pts.map((ll, i) => { const [x, y] = pr(ll); return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="11" class="tdot"/><text y="4" text-anchor="middle">${i + 1}</text></g>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="여행 경로 지도: ${pts.length}곳을 날짜 순서대로 이은 선"><rect width="${W}" height="${H}" class="tsea"/>${land}${route}${dots}</svg>`;
+}
+
 /* ---------- 12. 여행 사진첩 ---------- */
 /* 나라마다 한 장씩 넘겨 보는 사진첩. 엽서들이 다녀간 순서대로 점선(wander line)으로 이어져요 */
 let albumAnim = 0;
@@ -2783,13 +2816,15 @@ function openAlbum() {
   const keys = [...byC.keys()];
   const nPhotos = S.postcards.reduce((n, p) => n + photosOf(p).length, 0);
   const nPlaces = new Set(S.postcards.filter(p => p.place).map(placeKeyOf)).size;
+  const trips = tripGroups(S.postcards.slice().sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt));
   av.innerHTML = `
     <header class="tahead">
       <div class="atitle"><span class="mono">[ MY TRAVEL ALBUM ]</span><h2>TRAVEL<br>ALBUM</h2><span class="cpm apm" aria-hidden="true">${myPostman('proud')}</span></div>
       <dl class="tstats"><div><dt>나라</dt><dd>${byC.size}</dd></div><div><dt>도시</dt><dd>${nPlaces}</dd></div><div><dt>엽서</dt><dd>${S.postcards.length}</dd></div><div><dt>사진</dt><dd>${nPhotos}</dd></div></dl>
       <button class="ax" id="albumClose" aria-label="사진첩 닫기">×</button>
     </header>
-    <nav class="ttabs" id="aTabs" aria-label="나라 목록">${keys.map((k, i) => { const f = featByKey[k]; return `<button type="button" data-k="${k}" aria-label="${esc(f.ko)}, 엽서 ${byC.get(k).length}장"><span class="tst">${stampSVG(k)}</span><b>${esc(f.ko)}</b><small class="mono">${String(i + 1).padStart(2, '0')}</small></button>`; }).join('')}</nav>
+    ${keys.length ? `<div class="abview" role="group" aria-label="사진첩 보기 방식"><button type="button" data-mode="country">나라별 <small>${byC.size}</small></button><button type="button" data-mode="trip">여행별 <small>${trips.length}</small></button></div>` : ''}
+    <nav class="ttabs" id="aTabs" aria-label="나라 목록"></nav>
     <section class="tbook" id="aBook"></section>`;
   $('#albumClose').onclick = () => { Sound.play('click'); closeAlbum(); };
   if (first) setTimeout(() => $('#albumClose').focus(), 0);
@@ -2803,33 +2838,94 @@ function openAlbum() {
     albumState.sel = k;
     const i = keys.indexOf(k), f = featByKey[k], list = byC.get(k), I = stampInfo(k);
     const cities = new Set(list.filter(p => p.place).map(p => p.place.name));
-    const ents = list.map((p, n) => {
+    const ents = list.map((p, n) => entry(p, n)).join('');
+    book.innerHTML = `<article class="tpage ${dir ? (dir > 0 ? 'turn-next' : 'turn-prev') : ''}">
+      <header class="tph"><div><span class="mono">PAGE ${String(i + 1).padStart(2, '0')} / ${String(keys.length).padStart(2, '0')}</span><h3>${esc((f.en || f.ko).toUpperCase())}</h3><p>${esc(f.ko)} · 엽서 ${list.length}장${cities.size ? ` · 도시 ${cities.size}곳` : ''}<br><span class="tflower">${esc(I.name)}</span></p></div><span class="tbig pwrap">${stampSVG(k)}</span></header>
+      <ol class="ttrail">${ents}</ol>
+    </article>
+    <div class="tnav"><button type="button" class="btn ghost" id="aPrev" ${i ? '' : 'disabled'}>← 이전 나라</button><button type="button" class="btn ghost" id="aNext" ${i < keys.length - 1 ? '' : 'disabled'}>다음 나라 →</button></div>`;
+    fillEnts(list);
+    $('#aPrev').onclick = () => albumTurn(-1); $('#aNext').onclick = () => albumTurn(1);
+    av.querySelectorAll('#aTabs button').forEach(b => { const on = b.dataset.k === k; b.setAttribute('aria-current', on ? 'page' : 'false'); if (on && dir !== undefined) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
+    book.scrollTop = 0;
+  };
+  /* 엽서 한 장 = 사진첩의 한 칸 (나라별·여행별이 같이 써요) */
+  function entry(p, n, day) {
+      const f = featByKey[p.countryKey] || {}, k = p.countryKey;
       const side = n % 2 ? 'r' : 'l', m = MOOD[p.mood] || MOODS[0];
-      const where = p.place ? p.place.name : (f.en || f.ko);
+      const where = (day ? `DAY ${day} · ` : '') + (p.place ? p.place.name : (f.en || f.ko)) + (day && p.place && p.countryKey !== '410' ? `, ${f.ko}` : '');
       if (isLocked(p)) return `<li class="tent ${side} sealed"><div class="tpics"><span class="tenv" aria-hidden="true"><i></i></span></div><div class="tcap"><span class="mono">${esc(where)} · ${esc(fmtDate(p.date))}</span><h4>봉인된 엽서</h4><p>${esc(fmtDate(p.openAt))}에 열려요.</p></div></li>`;
       const ph = thumbsOf(p).slice(0, 3);
       const pics = ph.length ? ph.map((src, q) => `<span class="tpol" style="--r:${[-4, 3, -1][q]}deg;--x:${q * 18}px;--y:${q * 6}px"><img src="${src}" alt=""></span>`).join('')
         : `<span class="tpol nophoto" style="--r:-2deg"><span class="tmini" style="--c:${p.color || '#f2b8d8'}">${stampSVG(k)}</span></span>`;
       const rate = p.currency && p.currency !== 'KRW' && p.rateStatus === 'saved' && p.rate ? `<span class="trate mono">RATE. ${esc(rateText(p.currency, p.rate))}</span>` : '';
       return `<li class="tent ${side}"><div class="tpics">${pics}</div><div class="tcap"><span class="mono">${esc(where)} · ${esc(fmtDate(p.date))}</span><h4></h4>${starsHTML(m, 'tstars')}<p class="tbody"></p>${rate}<button type="button" class="tgo" data-id="${p.id}">엽서 펼치기 →</button></div></li>`;
-    }).join('');
-    book.innerHTML = `<article class="tpage ${dir ? (dir > 0 ? 'turn-next' : 'turn-prev') : ''}">
-      <header class="tph"><div><span class="mono">PAGE ${String(i + 1).padStart(2, '0')} / ${String(keys.length).padStart(2, '0')}</span><h3>${esc((f.en || f.ko).toUpperCase())}</h3><p>${esc(f.ko)} · 엽서 ${list.length}장${cities.size ? ` · 도시 ${cities.size}곳` : ''}<br><span class="tflower">${esc(I.name)}</span></p></div><span class="tbig pwrap">${stampSVG(k)}</span></header>
-      <ol class="ttrail">${ents}</ol>
-    </article>
-    <div class="tnav"><button type="button" class="btn ghost" id="aPrev" ${i ? '' : 'disabled'}>← 이전 나라</button><button type="button" class="btn ghost" id="aNext" ${i < keys.length - 1 ? '' : 'disabled'}>다음 나라 →</button></div>`;
-    let n = 0; list.forEach(p => { const li = book.querySelectorAll('.tent')[n++]; if (!li || li.classList.contains('sealed')) return; li.querySelector('h4').textContent = p.title; li.querySelector('.tbody').textContent = p.body; });
+  }
+  function fillEnts(list) {
+    const lis = book.querySelectorAll('.tent');
+    list.forEach((p, n) => { const li = lis[n]; if (!li || li.classList.contains('sealed')) return; li.querySelector('h4').textContent = p.title; li.querySelector('.tbody').textContent = p.body; });
     book.querySelectorAll('.tgo').forEach(b => b.onclick = () => {
       const p = S.postcards.find(q => q.id === b.dataset.id); if (!p) return;
       Sound.play('click'); closeAlbum(); const ll = placeLL(p); rotateTo(ll[0], ll[1]); setTimeout(() => openView(p.id), 820);
     });
+  }
+  /* 여행별: 한 번의 여행을 처음부터 끝까지 (경로 지도 + 날짜 순 타임라인) */
+  const pad2 = n => String(n).padStart(2, '0');
+  const showTrip = (i, dir) => {
+    albumState.trip = i;
+    const t = trips[i], days = dayDiff(t.start, t.end) + 1, places = new Set(t.list.map(placeKeyOf)).size;
+    book.innerHTML = `<article class="tpage ttrip ${dir ? (dir > 0 ? 'turn-next' : 'turn-prev') : ''}">
+      <header class="tph"><div><span class="mono">TRIP ${pad2(i + 1)} / ${pad2(trips.length)}</span><h3 class="tname" id="tripName"></h3>
+        <p>${esc(fmtDate(t.start))}${t.end !== t.start ? ` – ${esc(fmtDate(t.end))}` : ''} · ${days}일<br>${esc(t.keys.map(k => (featByKey[k] || {}).ko || '').join(' · '))} · ${places}곳 · 엽서 ${t.list.length}장</p>
+        <button type="button" class="tren" id="tripRen">✎ 여행 이름 바꾸기</button></div>
+        <span class="tstamps">${t.keys.slice(0, 3).map((k, q) => `<span class="pwrap" style="--r:${[-6, 4, -2][q]}deg">${stampSVG(k)}</span>`).join('')}</span></header>
+      <figure class="tmap">${tripMapSVG(t)}</figure>
+      <ol class="ttrail">${t.list.map((p, n) => entry(p, n, dayDiff(t.start, p.date) + 1)).join('')}</ol>
+    </article>
+    <div class="tnav"><button type="button" class="btn ghost" id="aPrev" ${i ? '' : 'disabled'}>← 이전 여행</button><button type="button" class="btn ghost" id="aNext" ${i < trips.length - 1 ? '' : 'disabled'}>다음 여행 →</button></div>`;
+    $('#tripName').textContent = tripName(t);
+    fillEnts(t.list);
     $('#aPrev').onclick = () => albumTurn(-1); $('#aNext').onclick = () => albumTurn(1);
-    av.querySelectorAll('#aTabs button').forEach(b => { const on = b.dataset.k === k; b.setAttribute('aria-current', on ? 'page' : 'false'); if (on && dir !== undefined) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
+    $('#tripRen').onclick = () => {   // 이름 바꾸기: 비우면 자동 이름으로
+      const h = $('#tripName'), inp = document.createElement('input');
+      inp.type = 'text'; inp.maxLength = 30; inp.value = (S.settings.tripNames || {})[t.id] || ''; inp.placeholder = tripName(t); inp.className = 'trenin'; inp.setAttribute('aria-label', '여행 이름');
+      h.replaceChildren(inp); inp.focus();
+      let done = false;
+      const save = keep => {
+        if (done) return; done = true;
+        const v = inp.value.trim();
+        if (keep) { S.settings.tripNames = { ...(S.settings.tripNames || {}) }; if (v) S.settings.tripNames[t.id] = v; else delete S.settings.tripNames[t.id]; saveSettings(); }
+        h.textContent = tripName(t);
+        const tb = av.querySelector(`#aTabs button[data-t="${i}"] b`); if (tb) tb.textContent = tripName(t);
+        $('#tripRen').focus();
+      };
+      inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(true); else if (e.key === 'Escape') save(false); };
+      inp.onblur = () => save(true);
+    };
+    av.querySelectorAll('#aTabs button').forEach(b => { const on = +b.dataset.t === i; b.setAttribute('aria-current', on ? 'page' : 'false'); if (on && dir !== undefined) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
     book.scrollTop = 0;
   };
-  albumTurn = d => { const i = keys.indexOf(albumState.sel) + d; if (i >= 0 && i < keys.length) { Sound.play('click'); show(keys[i], d); } };
-  av.querySelectorAll('#aTabs button').forEach(b => b.onclick = () => { const d = keys.indexOf(b.dataset.k) - keys.indexOf(albumState.sel); Sound.play('click'); show(b.dataset.k, d || 0); });
-  show(albumState.sel && byC.has(albumState.sel) ? albumState.sel : keys[keys.length - 1], 0);
+  const shortRange = t => `${t.start.slice(2, 4)}.${t.start.slice(5, 7)}`;
+  const setMode = mode => {
+    albumState.mode = mode; if (S.settings.albumMode !== mode) { S.settings.albumMode = mode; saveSettings(); }
+    av.querySelectorAll('.abview button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    const nav = $('#aTabs');
+    if (mode === 'trip') {
+      nav.setAttribute('aria-label', '여행 목록');
+      nav.innerHTML = trips.map((t, i) => `<button type="button" data-t="${i}" aria-label="${esc(tripName(t))}, ${esc(fmtDate(t.start))}부터, 엽서 ${t.list.length}장"><span class="tst">${stampSVG(t.keys[0])}</span><b>${esc(tripName(t))}</b><small class="mono">${shortRange(t)}</small></button>`).join('');
+      albumTurn = d => { const i = albumState.trip + d; if (i >= 0 && i < trips.length) { Sound.play('click'); showTrip(i, d); } };
+      nav.querySelectorAll('button').forEach(b => b.onclick = () => { const i = +b.dataset.t; Sound.play('click'); showTrip(i, i - albumState.trip || 0); });
+      showTrip(albumState.trip != null && albumState.trip < trips.length ? albumState.trip : trips.length - 1, 0);
+    } else {
+      nav.setAttribute('aria-label', '나라 목록');
+      nav.innerHTML = keys.map((k, i) => { const f = featByKey[k]; return `<button type="button" data-k="${k}" aria-label="${esc(f.ko)}, 엽서 ${byC.get(k).length}장"><span class="tst">${stampSVG(k)}</span><b>${esc(f.ko)}</b><small class="mono">${pad2(i + 1)}</small></button>`; }).join('');
+      albumTurn = d => { const i = keys.indexOf(albumState.sel) + d; if (i >= 0 && i < keys.length) { Sound.play('click'); show(keys[i], d); } };
+      nav.querySelectorAll('button').forEach(b => b.onclick = () => { const d = keys.indexOf(b.dataset.k) - keys.indexOf(albumState.sel); Sound.play('click'); show(b.dataset.k, d || 0); });
+      show(albumState.sel && byC.has(albumState.sel) ? albumState.sel : keys[keys.length - 1], 0);
+    }
+  };
+  av.querySelectorAll('.abview button').forEach(b => b.onclick = () => { if (albumState.mode !== b.dataset.mode) { Sound.play('click'); setMode(b.dataset.mode); } });
+  setMode(albumState.mode || S.settings.albumMode || 'country');
 }
 function setMoodFilter(id) {
   S.moodFilter = id;

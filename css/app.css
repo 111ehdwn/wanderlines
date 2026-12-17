@@ -1497,3 +1497,29 @@ body.sheet-open .fab,body.panel-open .fab,body.welcome-open .fab{display:none}
 .sharebtns .btn.primary{background:var(--pink-t);border-color:var(--pink-t);color:#fff}
 .sharebtns .btn[hidden]{display:none}
 .sharemodal h3{font-size:30px;line-height:1.1}
+
+/* ===== 4단계: 사진첩 여행별 보기 ===== */
+.abview{display:inline-flex;gap:0;margin:0 28px 10px;border:1px solid var(--ink);border-radius:999px;overflow:hidden;align-self:flex-start;width:max-content}
+.abview button{border:0;background:#fff;font:inherit;font-size:13px;font-weight:600;padding:7px 16px;cursor:pointer;color:var(--ink)}
+.abview button+button{border-left:1px solid var(--ink)}
+.abview button small{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:3px}
+.abview button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.abview button[aria-pressed="true"] small{color:#fff}
+.abview button:focus-visible{outline:3px solid var(--pink);outline-offset:-3px}
+.ttabs button b{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ttrip .tph h3.tname{font-family:inherit;font-weight:800;font-size:clamp(24px,3.4vw,36px);line-height:1.15;letter-spacing:-.01em}
+.tren{border:0;background:none;padding:4px 0;margin-top:6px;font:inherit;font-size:12px;color:var(--pink-d);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.trenin{font:inherit;font-size:inherit;font-weight:inherit;width:100%;max-width:460px;border:0;border-bottom:2px solid var(--pink-d);background:transparent;padding:2px 0;outline:none;color:var(--ink)}
+.tstamps{display:flex;flex:none}
+.tstamps .pwrap{width:64px;transform:rotate(var(--r));margin-left:-14px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.12))}
+.tstamps .pwrap svg{width:100%;height:auto;display:block}
+.tmap{margin:0 0 24px;border:1px solid var(--ink);border-radius:10px;overflow:hidden;background:#dfe7ee}
+.tmap svg{display:block;width:100%;height:auto}
+.tmap .tsea{fill:#dfe7ee}
+.tmap .tout{fill:#f4efe9;stroke:#cbbfc3;stroke-width:.6}
+.tmap .tin{fill:var(--pink);stroke:var(--ink);stroke-width:.8}
+.tmap .troute{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:6 5;stroke-linecap:round}
+.tmap .tdot{fill:#fff;stroke:var(--ink);stroke-width:1.6}
+.tmap text{font:700 11px var(--mono);fill:var(--ink)}
+@media (max-width:720px){.abview{margin:0 16px 8px}.tstamps .pwrap{width:46px}}
+.albumview:has(.abview){grid-template-rows:auto auto auto 1fr}
