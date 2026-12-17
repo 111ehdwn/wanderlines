@@ -1951,7 +1951,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.panel &&
 /* ---------- 9. 엽서 쓰기 ---------- */
 function openCompose(loc, editing) {
   const f = featByKey[loc.countryKey];
+  const draft = editing ? null : takeDraft();   // "사진으로 시작"이나 나라 바꾸기에서 넘어온 사진·글
   const p = editing || { date: todayStr(), title: '', body: '', mood: null, photos: [], color: PAINTS[Math.floor(Math.random() * PAINTS.length)], cover: { type: 'color' } };
+  if (draft) Object.assign(p, { photos: draft.photos || [], thumbs: draft.thumbs || [], cover: draft.cover || { type: 'color' }, date: draft.date || p.date, mood: draft.mood || null, title: draft.title || '', body: draft.body || '' });
   openPanel('compose', editing ? '엽서 고쳐 쓰기' : '엽서 쓰기', f.en.toUpperCase());
   let photos = photosOf(p).slice(), thumbs = thumbsOf(p).slice(), mood = normMood(p.mood), color = p.color || PAINTS[0];
   let place = editing ? (editing.place || null) : (loc.place || pickPlace(f.key, loc.lon, loc.lat));
@@ -1962,22 +1964,27 @@ function openCompose(loc, editing) {
       <div class="pcl"><span class="mono">POST CARD</span><div class="pcline"><i>FROM.</i> ${flagImg(f.key)}<span id="pcFrom"></span> <span class="nw">· <span id="pcDate"></span></span></div><div class="pcline rline" id="pcRate" hidden><i>RATE.</i> <span id="pcRateV"></span></div></div>
       <div class="pcr"><div class="slot filled" id="stampSlot"><span class="pwrap stuck">${stampSVG(f.key)}</span></div><div class="moodmark" id="moodMark"></div></div>
     </div>
-    <div class="field" id="fPlace"><label for="inPlace"><span><i class="fno">01</i><b class="fen">장소</b></span><span class="cnt" id="plCnt"></span></label>
-      <div class="plbox"><input type="text" id="inPlace" autocomplete="off" maxlength="40" placeholder="${f.key === '410' ? '도시 검색 (예: 수원시, 부산)' : '도시 이름 (예: 교토, Kyoto)'}" role="combobox" aria-expanded="false" aria-controls="plSug" aria-autocomplete="list"><ul class="plsug" id="plSug" role="listbox" hidden></ul></div>
-      <p class="lnote" id="plNote"></p><div class="errmsg" hidden>도시를 골라 주세요.</div></div>
-    <div class="field" id="fDate"><label for="inDate"><span><i class="fno">02</i><b class="fen">날짜</b></span></label><input type="date" id="inDate" value="${esc(p.date)}"><div class="warnmsg" id="dateWarn" hidden>미래 날짜예요. 한 번 더 확인해 주세요.</div></div>
-    <div class="field" id="fTitle"><label for="inTitle"><span><i class="fno">03</i><b class="fen">제목</b></span> <span class="cnt" id="cTitle">0/40</span></label><input type="text" id="inTitle" maxlength="40" placeholder="예: 강가에서 보낸 밤"><div class="errmsg" hidden>제목을 적어 주세요.</div></div>
-    <div class="field" id="fBody"><label for="inBody"><span><i class="fno">04</i><b class="fen">내용</b></span> <span class="cnt" id="cBody">0/3000</span></label><textarea id="inBody" maxlength="3000" placeholder="미래의 나에게 남기고 싶은 이야기…"></textarea><div class="errmsg" hidden>내용을 적어 주세요.</div></div>
-    <div class="field" id="fMood"><span class="flabel"><span><i class="fno">05</i><b class="fen">기분 (별점)</b></span></span><div class="rate" role="radiogroup" aria-label="오늘의 별점">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="rstar mstamp" role="radio" data-m="r${n}" data-n="${n}" aria-checked="${mood === 'r' + n}" aria-label="${n}점 · ${MOOD['r' + n].name}">★</button>`).join('')}<span class="rlabel" id="rLabel"></span></div><div class="errmsg" hidden>별점을 골라 주세요.</div></div>
-    <div class="field" id="fPaint"><span class="flabel"><span><i class="fno">06</i><b class="fen">사진</b> <small class="cnt" id="phCnt"></small></span></span>
+    <div class="field" id="fPaint"><span class="flabel"><span><i class="fno">01</i><b class="fen">사진</b> <small class="opt">선택</small></span><small class="cnt" id="phCnt"></small></span>
       <div class="phgrid" id="phGrid"></div>
-      <span class="flabel" style="margin-top:14px"><span><i class="fno">07</i><b class="fen">지구본 색</b></span></span>
+      ${editing ? '' : '<p class="lnote" id="phNote">사진을 넣으면 찍은 날짜와 장소를 사진에서 채워요.</p>'}</div>
+    <div class="field" id="fMood"><span class="flabel"><span><i class="fno">02</i><b class="fen">오늘의 별점</b></span></span><div class="rate" role="radiogroup" aria-label="오늘의 별점">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="rstar mstamp" role="radio" data-m="r${n}" data-n="${n}" aria-checked="${mood === 'r' + n}" aria-label="${n}점 · ${MOOD['r' + n].name}">★</button>`).join('')}<span class="rlabel" id="rLabel"></span></div><div class="errmsg" hidden>별점을 골라 주세요.</div></div>
+    <div class="field" id="fTitle"><label for="inTitle"><span><i class="fno">03</i><b class="fen">한 줄 메모</b> <small class="opt">선택</small></span> <span class="cnt" id="cTitle">0/40</span></label><input type="text" id="inTitle" maxlength="40" placeholder="예: 강가에서 보낸 밤"></div>
+    <div class="fpair">
+    <div class="field" id="fPlace"><label for="inPlace"><span><i class="fno">04</i><b class="fen">장소</b></span><span class="cnt" id="plCnt"></span></label>
+      <div class="plbox"><input type="text" id="inPlace" autocomplete="off" maxlength="40" placeholder="${f.key === '410' ? '도시 검색 (예: 수원시, 부산)' : '도시 이름 (예: 교토, Kyoto)'}" role="combobox" aria-expanded="false" aria-controls="plSug" aria-autocomplete="list"><ul class="plsug" id="plSug" role="listbox" hidden></ul></div>
+      <p class="lnote" id="plNote"></p><div class="gpsoffer" id="gpsOffer" hidden></div><div class="errmsg" hidden>도시를 골라 주세요.</div></div>
+    <div class="field" id="fDate"><label for="inDate"><span><i class="fno">05</i><b class="fen">날짜</b></span></label><input type="date" id="inDate" value="${esc(p.date)}"><div class="warnmsg" id="dateWarn" hidden>미래 날짜예요. 한 번 더 확인해 주세요.</div></div>
+    </div>
+    <details class="fmore" id="fMore"${editing && (p.body || p.openAt) ? ' open' : ''}><summary><b>더 쓰고 꾸미기</b><small>긴 이야기 · 지구본 색 · 봉인</small></summary>
+    <div class="field" id="fBody"><label for="inBody"><span><b class="fen">긴 이야기</b> <small class="opt">선택</small></span> <span class="cnt" id="cBody">0/3000</span></label><textarea id="inBody" maxlength="3000" placeholder="미래의 나에게 남기고 싶은 이야기…"></textarea></div>
+    <div class="field" id="fColor"><span class="flabel"><span><b class="fen">지구본 색</b></span></span>
       <div class="lsws" id="pSw">${PAINTS.map((c, i) => `<button type="button" class="lsw" data-c="${c}" style="background:${c}" aria-label="색 ${i + 1}"></button>`).join('')}</div>
       <div class="coverbox"><div class="pprev" id="pPrev" aria-hidden="true"></div><div><b class="fen">지구본 표지</b><p class="lnote" id="cvNote"></p></div></div></div>
-    ${editing ? '' : `<div class="field" id="fSeal"><span class="flabel"><span><i class="fno">08</i><b class="fen">봉인 (도착일)</b></span></span>
+    ${editing ? '' : `<div class="field" id="fSeal"><span class="flabel"><span><b class="fen">봉인 (도착일)</b></span></span>
       <div class="lchips sealchips">${[['', '안 함'], ['1m', '1개월 뒤'], ['6m', '6개월 뒤'], ['1y', '1년 뒤'], ['pick', '날짜 고르기']].map(([v, n]) => `<button type="button" class="lchip" data-seal="${v}" aria-pressed="${v === ''}">${n}</button>`).join('')}</div>
       <input type="date" id="inSeal" hidden>
-      <p class="lnote" id="sealNote"></p></div>`}`;
+      <p class="lnote" id="sealNote"></p></div>`}
+    </details>`;
   ['globe', 'korea'].forEach(id => tipId === id && doneTip(id));
   if (!editing) {
     inlineTip('stamp', $('#pcBack'), 'Each stamp is that country’s national flower.\nEvery country has its own.');
@@ -2014,7 +2021,8 @@ function openCompose(loc, editing) {
     plSug.hidden = !sugItems.length; inPlace.setAttribute('aria-expanded', String(!plSug.hidden));
     plSug.querySelectorAll('li').forEach(li => li.onmousedown = e => { e.preventDefault(); pick(sugItems[+li.dataset.i]); });
   };
-  inPlace.oninput = () => { sugIdx = -1; drawSug(); };
+  let placeTouched = false, dateTouched = false;
+  inPlace.oninput = () => { placeTouched = true; sugIdx = -1; drawSug(); };
   inPlace.onfocus = () => { inPlace.select(); };
   inPlace.onkeydown = e => {
     if (plSug.hidden) return;
@@ -2072,6 +2080,7 @@ function openCompose(loc, editing) {
     $('#pcDate').textContent = fmtDate(inDate.value || todayStr());
     loadComposeRate();
   };
+  inDate.addEventListener('input', () => { dateTouched = true; });
   [inDate, inTitle, inBody].forEach(el => el.addEventListener('input', () => { el.closest('.field').classList.remove('err'); el.closest('.field').querySelector('.errmsg') && (el.closest('.field').querySelector('.errmsg').hidden = true); upd(); }));
   upd();
   const putStamp = (anim) => {          // 기분을 고르면 엽서 뒷면에 도장이 '쾅'
@@ -2120,28 +2129,53 @@ function openCompose(loc, editing) {
   async function addFiles(e) {
     const files = [...(e.target.files || [])]; e.target.value = '';
     if (!files.length) return;
-    let bad = 0, over = 0, first = photos.length === 0;
-    for (const file of files) {
-      if (photos.length >= MAX_PHOTOS) { over++; continue; }
-      if (!/^image\//.test(file.type)) { bad++; continue; }
-      try { const [full, small] = await Promise.all([shrinkImage(file, 1000, 0.75), shrinkImage(file, 360, 0.72)]); photos.push(full); thumbs.push(small); } catch (err) { bad++; }
-    }
+    const first = photos.length === 0;
+    const got = await loadPhotos(files, MAX_PHOTOS - photos.length);
+    if (!$('#phGrid')) return;   // 읽는 동안 창을 닫았어요
+    photos.push(...got.photos); thumbs.push(...got.thumbs);
     if (first && photos.length) cover = { type: 'photo', i: 0 };   // 첫 사진을 넣으면 자동으로 대표
-    if (bad) toast(files.length === 1 ? '사진 파일만 올릴 수 있어요' : `읽을 수 없는 파일 ${bad}개는 건너뛰었어요`);
-    if (over) toast(`엽서 한 장에 사진은 ${MAX_PHOTOS}장까지예요`);
+    if (got.bad) toast(files.length === 1 ? '사진 파일만 올릴 수 있어요' : `읽을 수 없는 파일 ${got.bad}개는 건너뛰었어요`);
+    if (got.over) toast(`엽서 한 장에 사진은 ${MAX_PHOTOS}장까지예요`);
     showPaint();
+    if (!editing && got.meta) applyMeta(got.meta);
+  }
+  /* 사진 속 정보(EXIF)로 날짜·장소 채우기: 직접 고친 칸은 건드리지 않아요 */
+  let metaUsed = false;
+  function applyMeta(meta) {
+    if (metaUsed) return; metaUsed = true;
+    const filled = [];
+    if (meta.date && !dateTouched && meta.date <= todayStr() && meta.date !== inDate.value) { inDate.value = meta.date; upd(); filled.push('날짜'); }
+    if (meta.ll) {
+      const g = features.find(ft => d3.geoContains(ft, meta.ll));
+      if (g && g.key === f.key) {
+        const np = nearestPlace(f.key, meta.ll[0], meta.ll[1]);
+        if (np && !placeTouched && (!place || np.name !== place.name)) { place = np; showPlace(); filled.push('장소'); }
+      } else if (g) {   // 다른 나라에서 찍은 사진: 그 나라 엽서로 바꿀지 물어봐요 (사진·글은 그대로 가져가요)
+        const box = $('#gpsOffer');
+        box.innerHTML = `<span>📍 이 사진은 <b>${esc(g.ko)}</b>에서 찍었어요</span><button type="button" class="lchip" id="gpsSwitch">${esc(g.ko)} 엽서로 바꾸기</button>`;
+        box.hidden = false;
+        $('#gpsSwitch').onclick = () => {
+          Sound.play('click');
+          S.draft = { at: Date.now(), photos: photos.slice(), thumbs: thumbs.slice(), cover: { ...cover }, date: inDate.value, mood, title: inTitle.value, body: inBody.value };
+          closePanel(); goWrite(g.key, meta.ll, nearestPlace(g.key, meta.ll[0], meta.ll[1]));
+        };
+      }
+    }
+    if (filled.length) toast(`사진에서 ${filled.join('·')}를 채웠어요`);
   }
   showPaint();
   pbody.querySelectorAll('#pSw .lsw').forEach(b => b.onclick = () => { color = b.dataset.c; cover = { type: 'color' }; Sound.play('click'); showPaint(); });
   $('#cCancel').onclick = closePanel;
   $('#cSend').onclick = async () => {
-    const t = inTitle.value.trim(), body = inBody.value.trim(), date = inDate.value;
+    const body = inBody.value.trim(), date = inDate.value;
+    const firstLine = (body.split(/\n/)[0] || '').trim();
+    const t = inTitle.value.trim() || (firstLine ? firstLine.slice(0, 40) : `${place ? place.name : f.ko}에서`);   // 메모를 비우면 제목을 대신 지어 줘요
     const look = { photos: photos.slice(), thumbs: thumbs.slice(), color, cover: { ...cover }, photo: undefined, paint: undefined };
     let bad = null;
     const mark = (id, cond) => { const fld = $(id); fld.classList.toggle('err', cond); const em = fld.querySelector('.errmsg'); if (em) em.hidden = !cond; if (cond && !bad) bad = fld; };
-    mark('#fPlace', !place); mark('#fTitle', !t); mark('#fBody', !body); mark('#fMood', !mood);
+    mark('#fPlace', !place); mark('#fMood', !mood);
     if (!date) { mark('#fDate', true); }
-    if (bad) { bad.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('빈칸을 채워 주세요'); return; }
+    if (bad) { bad.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast(!mood && bad.id === 'fMood' ? '별점을 골라 주세요' : '빈칸을 채워 주세요'); return; }
     if (editing) {
       const dateChanged = editing.date !== date;
       Object.assign(editing, { date, title: t, body, mood, place, ...look, updatedAt: Date.now() });
@@ -2176,8 +2210,65 @@ function openCompose(loc, editing) {
     updateSpeech();
     if (pc.rateStatus === 'pending') fetchRate(pc);
   };
-  setTimeout(() => inTitle.focus(), 260);
+  if (draft && draft.meta) applyMeta(draft.meta);
+  if (draft && draft.photos && draft.photos.length) { const n = $('#phNote'); if (n) n.textContent = '사진을 가져왔어요. 별점만 고르면 보낼 수 있어요.'; }
+  /* 휴대폰 키보드가 바로 뜨지 않게 입력칸 대신 제목에 초점을 둬요 */
+  setTimeout(() => { const h = $('#panelTitle'); h.tabIndex = -1; h.focus({ preventScroll: true }); }, 260);
 }
+/* 사진 여러 장 읽기: 엽서용(1000px)·썸네일(360px) + 사진 속 날짜·위치 */
+async function loadPhotos(files, room) {
+  const out = { photos: [], thumbs: [], bad: 0, over: 0, meta: null };
+  for (const file of files) {
+    if (out.photos.length >= room) { out.over++; continue; }
+    if (!/^image\//.test(file.type)) { out.bad++; continue; }
+    try {
+      const need = !out.meta || !out.meta.ll;
+      const [full, small, meta] = await Promise.all([shrinkImage(file, 1000, 0.75), shrinkImage(file, 360, 0.72), need ? readPhotoMeta(file) : null]);
+      out.photos.push(full); out.thumbs.push(small);
+      if (meta && (meta.date || meta.ll)) out.meta = out.meta ? { date: out.meta.date || meta.date, ll: meta.ll } : meta;
+    } catch (err) { out.bad++; }
+  }
+  return out;
+}
+/* JPEG 안의 EXIF에서 찍은 날짜와 GPS 위치를 읽어요 (사진을 줄이면 이 정보가 사라지니 원본에서) */
+async function readPhotoMeta(file) {
+  try {
+    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o + 10 < v.byteLength) {
+      const mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if ((mk & 0xFF00) !== 0xFF00) break;
+      if (mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) return parseExif(v, o + 10);
+      o += 2 + len;
+    }
+  } catch (e) {}
+  return null;
+}
+function parseExif(v, t) {
+  const le = v.getUint16(t) === 0x4949, u16 = o => v.getUint16(o, le), u32 = o => v.getUint32(o, le);
+  const ifd = off => { const m = new Map(), n = u16(t + off); for (let i = 0; i < n; i++) { const e = t + off + 2 + i * 12; m.set(u16(e), e); } return m; };
+  const ascii = e => { const n = u32(e + 4), at = n > 4 ? t + u32(e + 8) : e + 8; let r = ''; for (let i = 0; i < n && i < 32; i++) { const c = v.getUint8(at + i); if (!c) break; r += String.fromCharCode(c); } return r; };
+  const rats = e => { const at = t + u32(e + 8); return [0, 1, 2].map(i => u32(at + i * 8) / (u32(at + i * 8 + 4) || 1)); };
+  const day = e => { const m = e && ascii(e).match(/^(\d{4}):(\d{2}):(\d{2})/); return m && m[1] !== '0000' ? `${m[1]}-${m[2]}-${m[3]}` : null; };
+  const out = {}, i0 = ifd(u32(t + 4));
+  if (i0.has(0x8769)) { const ex = ifd(u32(i0.get(0x8769) + 8)); out.date = day(ex.get(0x9003)) || day(ex.get(0x9004)); }
+  if (!out.date) out.date = day(i0.get(0x0132));
+  if (i0.has(0x8825)) {
+    const g = ifd(u32(i0.get(0x8825) + 8));
+    if (g.has(2) && g.has(4)) {
+      const deg = a => a[0] + a[1] / 60 + a[2] / 3600;
+      let lat = deg(rats(g.get(2))), lon = deg(rats(g.get(4)));
+      if (g.has(1) && v.getUint8(g.get(1) + 8) === 83) lat = -lat;   // 'S'
+      if (g.has(3) && v.getUint8(g.get(3) + 8) === 87) lon = -lon;   // 'W'
+      if (isFinite(lat) && isFinite(lon) && (lat || lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) out.ll = [lon, lat];
+    }
+  }
+  if (!out.date) delete out.date;
+  return out;
+}
+/* 엽서 쓰기로 넘겨줄 사진·글 (15분이 지나면 버려요) */
+function takeDraft() { const d = S.draft; S.draft = null; return d && Date.now() - d.at < 15 * 60e3 ? d : null; }
 function shrinkImage(file, max, q) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), img = new Image();
@@ -2489,7 +2580,7 @@ let albumAnim = 0;
 const albumState = { sel: null };
 function closeAlbum() {
   S.album = false;
-  setTimeout(() => $('#btnAlbum').focus(), 0);
+  setTimeout(() => ($('#btnAlbum').offsetParent ? $('#btnAlbum') : $('#tabAlbum')).focus(), 0);
   $('#albumView').hidden = true; $('#btnAlbum').setAttribute('aria-pressed', 'false');
   document.removeEventListener('keydown', albumKey);
 }
@@ -2899,17 +2990,18 @@ const GUIDE_V = 2;   // 새 기능이 생기면 올려요 → 사용법 버튼�
 function markGuideSeen() { if (S.settings.guideSeen !== GUIDE_V) { S.settings.guideSeen = GUIDE_V; saveSettings(); } $('#btnAbout').classList.remove('new'); }
 if (S.settings.guideSeen !== GUIDE_V) $('#btnAbout').classList.add('new');
 const shown = el => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+const vis = (a, b) => shown($(a)) ? $(a) : $(b);   // 큰 화면의 버튼, 없으면 휴대폰 탭바의 버튼
 const TOUR = [
-  { id: 'write', el: () => $('#fabWrite'), t: '엽서 쓰기', d: '언제든 이 버튼으로 엽서를 써요. 지금 있는 곳, 검색, 최근 장소 중에서 골라요.' },
+  { id: 'write', el: () => vis('#fabWrite', '#tabWrite'), t: '엽서 쓰기', d: '언제든 이 버튼으로 엽서를 써요. 지금 있는 곳, 검색, 최근 장소 중에서 골라요.' },
   { id: 'globe', el: () => $('#globeWrap'), round: true, t: '지구본에서 나라 보기', d: '나라를 누르면 그 나라에서 보낸 엽서가 먼저 보이고, 거기서 새 엽서를 쓸 수 있어요. 끌어서 돌리고, 두 손가락으로 확대해요.' },
   { id: 'search', el: () => shown($('#gsIn')) ? $('#gsIn') : $('#gsBtn'), t: '검색', d: '나라·도시 이름으로 바로 찾아가요. 한글로 적어도 돼요 (예: 교토, 바르셀로나).' },
-  { id: 'letters', el: () => $('#letterBtn'), t: '편지목록', d: '다녀온 나라를 국기와 함께 최근 순으로 보여 줘요. 줄을 누르면 그 나라의 가장 최근 엽서가 열려요.' },
+  { id: 'letters', el: () => vis('#letterBtn', '#tabLetters'), t: '편지목록', d: '다녀온 나라를 국기와 함께 최근 순으로 보여 줘요. 줄을 누르면 그 나라의 가장 최근 엽서가 열려요.' },
   { id: 'route', el: () => $('#globeWrap'), round: true, t: '여행 동선', d: '한 달(31일) 안에 이어서 다녀온 곳은 날짜 순서대로 분홍 점선으로 이어져요. 여행 경로가 한눈에 보여요.' },
-  { id: 'album', el: () => $('#btnAlbum'), t: '사진첩', d: '나라별로 엽서 사진과 국화 우표가 앨범처럼 모여요. 엽서마다 FROM 옆에는 작은 국기가 붙어요.' },
+  { id: 'album', el: () => vis('#btnAlbum', '#tabAlbum'), t: '사진첩', d: '나라별로 엽서 사진과 국화 우표가 앨범처럼 모여요. 엽서마다 FROM 옆에는 작은 국기가 붙어요.' },
   { id: 'postman', el: () => $('#postman'), t: '배달부 꾸미기', d: '엽서를 쓰면 편지지가 모여요. 배달부를 눌러 동물·옷·스티커를 바꿔요. 꾸민 모습은 엽서 쓰기, 편지목록, 사진첩에도 함께 나와요.' },
   { id: 'tally', el: () => $('#tally'), t: '다녀온 나라', d: '다녀온 나라 수가 쌓여요. 지구본의 나라는 그날 기분(별점)이 좋을수록 진하게 칠해져요.' },
-  { id: 'more', el: () => $('#btnMore'), t: '더보기', d: '샘플 엽서 구경, 백업 내보내기·불러오기, 그리고 홈 화면에 앱으로 설치하기가 여기 있어요.' },
-  { id: 'guide', el: () => $('#btnAbout'), t: '언제든 다시', d: '이 설명은 언제든 사용법 버튼에서 다시 볼 수 있어요. 즐거운 여행 기록 되세요!' },
+  { id: 'more', el: () => vis('#btnMore', '#tabMore'), t: '더보기', d: '샘플 엽서 구경, 백업 내보내기·불러오기, 그리고 홈 화면에 앱으로 설치하기가 여기 있어요.' },
+  { id: 'guide', el: () => vis('#btnAbout', '#tabMore'), t: '언제든 다시', d: '이 설명은 언제든 사용법(휴대폰은 더보기 → 사용법)에서 다시 볼 수 있어요. 즐거운 여행 기록 되세요!' },
 ];
 let tourI = -1, tourOne = false, tourReturn = null;
 const tourEl = $('#tour');
@@ -3049,7 +3141,7 @@ function closeLetters(refocus = true) {
 lbtn.onclick = e => { e.stopPropagation(); lpop.hidden ? openLetters() : closeLetters(); };
 lpop.tabIndex = -1;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !lpop.hidden) { e.stopPropagation(); closeLetters(); } }, true);
-document.addEventListener('pointerdown', e => { if (!lpop.hidden && !lpop.contains(e.target) && !lbtn.contains(e.target)) closeLetters(false); });
+document.addEventListener('pointerdown', e => { if (!lpop.hidden && !lpop.contains(e.target) && !lbtn.contains(e.target) && !e.target.closest('#tabLetters')) closeLetters(false); });
 $('#btnAlbum').onclick = () => { Sound.play('click'); S.album ? closeAlbum() : openAlbum(); };
 
 /* ---------- 16-2. 엽서 쓰기 버튼 · 나라 시트 · 처음 인사 ----------
@@ -3081,6 +3173,7 @@ function closeSheet(refocus = true) {
   sh.hidden = true; sh.dataset.kind = ''; document.body.classList.remove('sheet-open');
   $('#fabWrite').setAttribute('aria-expanded', 'false');
   if (!S.panel && S.temp) { S.temp = null; renderOverlay(); }
+  if (refocus) S.draft = null;   // 사용자가 직접 닫으면 준비해 둔 사진도 버려요
   if (refocus && sheetReturn && sheetReturn.focus && document.contains(sheetReturn)) sheetReturn.focus({ preventScroll: true });
   sheetReturn = null;
 }
@@ -3128,6 +3221,7 @@ function openWhere() {
   const rec = recentPlaces();
   const TAG = { country: '나라', kcity: '도시', city: '도시', dong: '동네' };
   const sh = openSheet('where', `<div class="shead"><div><h3 id="sheetTitle">어디에서 보내나요?</h3><small>장소를 고르면 엽서 쓰기가 열려요</small></div></div>
+    <button class="sopt" id="wherePhoto" type="button"><span class="si" aria-hidden="true">📷</span><span><b>사진으로 시작</b><small id="wherePhotoS">사진 속 날짜·위치로 장소를 찾아요</small></span></button><input type="file" id="wherePhotoIn" accept="image/*" multiple hidden>
     <button class="sopt" id="whereHere" type="button"><span class="si" aria-hidden="true">📍</span><span><b>지금 있는 곳</b><small id="whereHereS">위치 권한을 물어볼 수 있어요</small></span></button>
     <div class="ssearch"><input id="whereIn" type="search" autocomplete="off" maxlength="40" placeholder="나라·도시 검색 (예: 교토, 파리)" aria-label="엽서를 보낼 장소 검색" aria-controls="whereList"><ul class="sres" id="whereList" role="listbox" hidden></ul></div>
     ${rec.length ? `<div class="slabel mono">RECENT</div><div class="schips">${rec.map(p => `<button type="button" data-id="${esc(p.id)}">${flagImg(p.countryKey) || ''}<span>${esc(placeLabel(p) || p.countryName || '')}</span></button>`).join('')}</div>` : ''}
@@ -3148,6 +3242,22 @@ function openWhere() {
     const p = S.postcards.find(x => x.id === b.dataset.id); if (!p) return;
     Sound.play('click'); closeSheet(false); goWrite(p.countryKey, placeLL(p), p.place);
   });
+  $('#wherePhoto').onclick = () => $('#wherePhotoIn').click();
+  $('#wherePhotoIn').onchange = async e => {
+    const files = [...(e.target.files || [])]; e.target.value = '';
+    if (!files.length) return;
+    const btn = $('#wherePhoto'), small = $('#wherePhotoS');
+    btn.disabled = true; small.textContent = '사진을 읽는 중…';
+    const got = await loadPhotos(files, MAX_PHOTOS);
+    btn.disabled = false;
+    if (!got.photos.length) { small.textContent = '사진 속 날짜·위치로 장소를 찾아요'; toast('사진 파일만 올릴 수 있어요'); return; }
+    if (got.over) toast(`엽서 한 장에 사진은 ${MAX_PHOTOS}장까지예요`);
+    S.draft = { at: Date.now(), photos: got.photos, thumbs: got.thumbs, cover: { type: 'photo', i: 0 }, meta: got.meta };
+    const ll = got.meta && got.meta.ll, g = ll && features.find(ft => d3.geoContains(ft, ll));
+    if (g && $('#sheet').dataset.kind === 'where') { closeSheet(false); goWrite(g.key, ll, nearestPlace(g.key, ll[0], ll[1])); return; }
+    small.textContent = `사진 ${got.photos.length}장 준비됐어요. 사진에 위치 정보가 없어서, 아래에서 장소를 골라 주세요`;
+    btn.classList.add('ready'); $('#whereIn').focus({ preventScroll: true });
+  };
   $('#whereHere').onclick = () => {
     const btn = $('#whereHere'), small = $('#whereHereS');
     if (!navigator.geolocation) { toast('이 브라우저에서는 위치를 쓸 수 없어요. 검색으로 골라 주세요'); return; }
@@ -3188,6 +3298,34 @@ $('#welWrite').onclick = () => { Sound.play('click'); closeWelcome(); openWhere(
 $('#welTour').onclick = () => { Sound.play('click'); closeWelcome(); startTour(0); };
 $('#welStory').onclick = () => { Sound.play('click'); closeWelcome(); openAbout(1); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#welcome').hidden) closeWelcome(); });
+
+/* ---------- 휴대폰 하단 탭바: 엄지가 닿는 곳에 지도 · 편지목록 · 쓰기 · 사진첩 · 더보기 ---------- */
+const TABS = ['tabMap', 'tabLetters', 'tabWrite', 'tabAlbum', 'tabMore'];
+function syncTabs() {
+  const on = S.album ? 'tabAlbum' : (S.panel === 'compose' || $('#sheet').dataset.kind === 'where') ? 'tabWrite'
+    : !$('#letterPop').hidden ? 'tabLetters' : !$('#menu').hidden ? 'tabMore' : 'tabMap';
+  TABS.forEach(id => { const b = $('#' + id); b.classList.toggle('on', id === on); if (id === on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+}
+{ const mo = new MutationObserver(syncTabs);   // 창이 열리고 닫힐 때만 탭 표시를 맞춰요
+  ['#panel', '#albumView', '#letterPop', '#sheet', '#menu'].forEach(q => mo.observe($(q), { attributes: true, attributeFilter: ['hidden', 'class', 'data-kind'] })); }
+function clearScreen() {   // 지도만 남기고 열린 창을 모두 닫아요
+  if (S.album) closeAlbum();
+  if (S.panel) closePanel();
+  closeSheet(false); closeLetters(false); $('#menu').hidden = true;
+}
+$('#tabMap').onclick = () => {
+  Sound.play('click');
+  const busy = S.album || S.panel || !$('#sheet').hidden || !$('#letterPop').hidden || !$('#menu').hidden;
+  clearScreen();
+  if (!busy) { S.zoom = 1; rotateTo(127, 28); }   // 이미 지도만 보고 있으면 처음 위치로
+};
+$('#tabLetters').onclick = e => { e.stopPropagation(); Sound.play('click'); if (S.album) closeAlbum(); $('#menu').hidden = true; $('#letterPop').hidden ? openLetters() : closeLetters(); };
+$('#tabWrite').onclick = e => { e.stopPropagation(); Sound.play('click'); if (S.album) closeAlbum(); if (S.panel === 'compose') return; $('#sheet').dataset.kind === 'where' ? closeSheet() : openWhere(); };
+$('#tabAlbum').onclick = () => { Sound.play('click'); closeSheet(false); S.album ? closeAlbum() : openAlbum(); };
+$('#tabMore').onclick = e => { e.stopPropagation(); Sound.play('click'); if (S.album) closeAlbum(); closeSheet(false); closeLetters(false); const m = $('#menu'); m.hidden = !m.hidden; };
+$('#mGuide').onclick = () => { $('#menu').hidden = true; openAbout(2); markGuideSeen(); };
+/* 휴대폰: 확대 버튼은 접어 두고 돋보기를 누르면 펼쳐요 (두 손가락 확대가 어려운 사람도 쓸 수 있게) */
+$('#zoomTog').onclick = () => { const z = $('.zoomctl'), open = z.classList.toggle('zopen'); $('#zoomTog').setAttribute('aria-expanded', String(open)); $('#zoomTog').setAttribute('aria-label', open ? '확대·축소 버튼 접기' : '확대·축소 버튼 펼치기'); };
 /* ---------- 17. 시작 ---------- */
 async function init() {
   await DB.open();

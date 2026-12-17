@@ -1406,3 +1406,56 @@ body.sheet-open .fab,body.panel-open .fab,body.welcome-open .fab{display:none}
 /* 샘플 안내 바는 위쪽으로 (아래는 엽서 쓰기 버튼 자리) */
 .samplebar{top:calc(var(--hdr,56px) + 10px);bottom:auto}
 @media (max-width:720px){.samplebar{top:calc(var(--hdr,56px) + 6px);bottom:auto}}
+
+/* ---------- 2단계 UX: 엽서 쓰기 순서 · 더 꾸미기 · 휴대폰 탭바 ---------- */
+.field .opt{font-family:var(--sans);font-size:10.5px;font-weight:500;color:var(--muted);margin-left:4px;padding:1px 6px;border:1px solid var(--line);border-radius:999px}
+#phNote{margin:8px 0 0}
+.fpair{display:grid;grid-template-columns:1fr;gap:0}
+.gpsoffer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 8px;padding:9px 12px;border:1px dashed var(--pink-t);border-radius:12px;background:#fff7fa;font-size:12.5px}
+.gpsoffer[hidden]{display:none}
+.gpsoffer .lchip{font-size:12px}
+.fmore{margin:6px 0 14px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.fmore summary{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:13px 16px;cursor:pointer;list-style:none;font-size:13.5px}
+.fmore summary::-webkit-details-marker{display:none}
+.fmore summary::after{content:"+";margin-left:auto;font:400 18px/1 var(--mono);color:var(--pink-t)}
+.fmore[open] summary::after{content:"−"}
+.fmore summary small{font-size:11.5px;color:var(--muted)}
+.fmore summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:16px}
+.fmore>.field{padding:0 16px}
+.fmore[open]>.field:last-child{padding-bottom:4px}
+.sopt.ready{border-color:var(--pink-t);background:#fff}
+
+/* 탭바·접는 확대 버튼은 휴대폰에서만 */
+.tabbar,.ztog,.m-only{display:none}
+@media (max-width:720px){
+  :root{--tabh:calc(60px + env(safe-area-inset-bottom))}
+  .app{grid-template-rows:auto 1fr auto auto}
+  header.top .nav{display:none}
+  .m-only{display:block}
+  .fab{display:none!important}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:end;position:relative;z-index:45;height:var(--tabh);padding:0 4px env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid var(--ink)}
+  .tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:60px;padding:0;background:none;border:0;color:#6e6e6e;font:600 10.5px var(--sans);cursor:pointer}
+  .tabbar button svg{width:23px;height:23px}
+  .tabbar button.on{color:var(--pink-t)}
+  .tabbar button.on span:last-child{font-weight:800}
+  .tabbar button:focus-visible{outline:2px solid var(--ink);outline-offset:-4px;border-radius:12px}
+  .tabbar .twrite{color:var(--ink)}
+  .tabbar .tw{display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin-top:-26px;border:1px solid var(--ink);border-radius:50%;background:var(--pink-t);color:#fff;font:400 30px/1 var(--mono);box-shadow:2px 2px 0 var(--ink)}
+  .tabbar .twrite.on .tw{background:#9c3a5b}
+  body.is-empty .tabbar .tw{animation:fabPulse 2.4s ease-in-out infinite}
+  /* 탭바가 늘 보이도록 패널·사진첩은 그 위에서 끝나요 */
+  .panel{bottom:var(--tabh)!important}
+  .albumview{bottom:var(--tabh)}
+  /* 편지목록·더보기 메뉴는 아래에서 */
+  .zoomctl .bubbtn{display:none}
+  .lpop{left:8px;right:8px;bottom:8px;width:auto;max-height:72%}
+  .menu{top:auto!important;bottom:8px;right:8px}
+  /* 확대 버튼: 돋보기 하나로 접어 두기 */
+  .ztog{display:flex;align-items:center;justify-content:center}
+  .zoomctl #zoomIn,.zoomctl #zoomOut,.zoomctl #zoomHome{display:none}
+  .zoomctl.zopen #zoomIn,.zoomctl.zopen #zoomOut,.zoomctl.zopen #zoomHome{display:block}
+  .zoomctl{flex-direction:column-reverse;bottom:12px;right:12px}
+  .zoomctl button{width:40px;height:40px}
+  .speech{bottom:56px}
+}
+@media (max-width:720px) and (prefers-reduced-motion:reduce){body.is-empty .tabbar .tw{animation:none}}

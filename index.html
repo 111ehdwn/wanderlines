@@ -18,11 +18,11 @@
 <link rel="preload" href="data/world.json" as="fetch" crossorigin>
 <link rel="preload" href="data/korea.json" as="fetch" crossorigin>
 <link rel="preload" href="fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=12170101">
+<link rel="stylesheet" href="css/app.css?v=12170201">
 <script>window.__WL_LOAD=function(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(u);return r.json()})};
 window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea.json')]).then(function(a){var w=a[0],k=a[1];window.__WORLD__=w.world;window.__WORLD_LITE__=w.lite;window.__COUNTRY_INFO__=w.countries;window.__FLOWERS__=w.flowers;window.__KR_CITY__=k.city;window.__KR_OUTLINE__=k.outline});</script>
-<script defer src="js/vendor.js?v=12170101"></script>
-<script defer src="js/app.js?v=12170101"></script>
+<script defer src="js/vendor.js?v=12170201"></script>
+<script defer src="js/app.js?v=12170201"></script>
 </head>
 <body>
 <div class="app">
@@ -58,6 +58,7 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
     <div class="speech" id="speech"></div>
     <div class="zoomctl">
       <button id="letterBtn" class="bubbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="letterPop"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span class="bm">편지목록</span></button>
+      <button id="zoomTog" class="ztog" type="button" aria-label="확대·축소 버튼 펼치기" aria-expanded="false" aria-controls="zoomIn zoomOut zoomHome"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 8v5M8 10.5h5"/></svg></button>
       <button id="zoomIn" aria-label="확대">+</button>
       <button id="zoomOut" aria-label="축소">−</button>
       <button id="zoomHome" class="home" aria-label="처음 위치로">⟲</button>
@@ -69,6 +70,7 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
     </div>
     <div class="menu" id="menu" hidden>
       <div class="mlabel">정보</div>
+      <button id="mGuide" class="m-only">? 사용법</button>
       <button id="mSrc">§ 출처</button>
       <div class="mlabel">내 기록</div>
       <button id="mExport">↓ 백업 내보내기</button>
@@ -94,6 +96,13 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
   </main>
 
   <div class="tally" id="tally" role="status" title="193 UN member states + 2 observer states (Vatican, Palestine)"></div>
+  <nav class="tabbar" id="tabbar" aria-label="주요 메뉴">
+    <button type="button" id="tabMap" class="on" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>지도</span></button>
+    <button type="button" id="tabLetters" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span>편지목록</span></button>
+    <button type="button" id="tabWrite" class="twrite" aria-haspopup="dialog"><span class="tw" aria-hidden="true">+</span><span>엽서 쓰기</span></button>
+    <button type="button" id="tabAlbum"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg><span>사진첩</span></button>
+    <button type="button" id="tabMore" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg><span>더보기</span></button>
+  </nav>
 
 </div>
 
