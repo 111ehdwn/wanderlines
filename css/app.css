@@ -1320,3 +1320,89 @@ body{font-family:var(--sans)}
 .inststeps{margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.9}
 .instnote{font-size:12px;color:#666;margin:0}
 @media (max-width:720px){.tbtn.tguide .lbl{display:inline}}
+
+/* ---------- 1단계 UX: 엽서 쓰기 버튼 · 나라 시트 · 처음 인사 · 화면 정리 ---------- */
+/* 큰 제목은 기록이 없을 때만, 휴대폰에서는 지구본을 가리지 않게 숨겨요 */
+body:not(.is-empty) .hero{display:none}
+/* 핀: 손가락으로 누르기 쉽게 보이지 않는 누름 영역을 넓혀요 (약 44×46px) */
+.pin::before{content:"";position:absolute;left:-9px;right:-9px;top:-8px;bottom:-4px;border-radius:12px}
+/* 알림은 아래 쓰기 버튼과 겹치지 않게 */
+#toasts{bottom:150px}
+
+/* 항상 떠 있는 "+ 엽서 쓰기" */
+.fab{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:6;display:inline-flex;align-items:center;gap:8px;padding:11px 22px 11px 16px;border:1px solid var(--ink);border-radius:999px;background:var(--pink-t);color:#fff;font:700 15px/1 var(--sans);letter-spacing:-.01em;box-shadow:3px 3px 0 var(--ink);cursor:pointer;transition:transform .15s,box-shadow .15s,background .15s;white-space:nowrap}
+.fab .fplus{font:400 24px/18px var(--mono);margin-top:-2px}
+.fab:hover{background:#9c3a5b}
+.fab:active{transform:translateX(-50%) translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.fab:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+body.is-empty .fab{padding:14px 26px 14px 20px;font-size:16px;animation:fabPulse 2.4s ease-in-out infinite}
+@keyframes fabPulse{0%,100%{box-shadow:3px 3px 0 var(--ink),0 0 0 0 rgba(180,70,106,.35)}50%{box-shadow:3px 3px 0 var(--ink),0 0 0 12px rgba(180,70,106,0)}}
+body.sheet-open .fab,body.panel-open .fab,body.welcome-open .fab{display:none}
+
+/* 아래에서 올라오는 시트 (나라 엽서 / 어디에서 보내나요?) */
+.sheet,.welcome{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:31;width:min(400px,calc(100% - 24px));max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;background:#fff;border:1px solid var(--ink);border-radius:20px;padding:18px 18px 16px;box-shadow:0 14px 36px rgba(0,0,0,.16);font-family:var(--sans);animation:sheetUp .22s ease-out}
+.sheet[hidden],.welcome[hidden]{display:none}
+@keyframes sheetUp{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
+.sheet .x,.welcome .x{position:absolute;right:10px;top:10px;width:32px;height:32px;border-radius:50%;font-size:20px;line-height:30px;color:var(--muted);background:transparent}
+.sheet .x:hover,.welcome .x:hover{background:var(--pink-l);color:var(--ink)}
+.shead{display:flex;align-items:center;gap:10px;padding-right:34px;margin-bottom:12px}
+.shead h3{margin:0;font:800 19px/1.2 var(--sans);color:var(--ink)}
+.shead small{display:block;margin-top:2px;font-size:11.5px;color:var(--muted);letter-spacing:.03em}
+.shead .sflag{width:30px;height:22px;border:1px solid var(--line);border-radius:3px;object-fit:cover;flex:none}
+.slist{list-style:none;margin:0 0 12px;padding:0;border-top:1px dashed var(--line);max-height:240px;overflow-y:auto}
+.slist li{border-bottom:1px dashed var(--line)}
+.slist button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 4px;background:none;border:0;text-align:left;font:inherit;color:var(--ink);cursor:pointer;border-radius:8px}
+.slist button:hover,.slist button:focus-visible{background:var(--pink-l);outline:none}
+.slist .sd{font-size:11px;color:var(--pink-t);flex:none;width:58px}
+.slist .st{flex:1;min-width:0}
+.slist .st b{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slist .st small{display:block;margin-top:2px;font-size:11.5px;color:var(--muted)}
+.slist .stars{color:var(--pink-t);letter-spacing:1px}
+.slist .sgo{font-size:20px;color:var(--muted)}
+.sempty{margin:4px 0 14px;font-size:13.5px;color:var(--muted)}
+.sheet .swrite{width:100%;min-height:48px;font-size:14px;border-radius:999px;background:var(--pink-t);border-color:var(--pink-t);color:#fff;font-family:var(--sans)}
+.sheet .swrite:hover{background:#9c3a5b;border-color:#9c3a5b}
+.sopt{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 14px;margin-bottom:10px;border:1px solid var(--ink);border-radius:14px;background:var(--pink-l);text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.sopt:hover{background:#fbd3df}
+.sopt:disabled{opacity:.6;cursor:progress}
+.sopt .si{font-size:22px}
+.sopt b{display:block;font-size:14.5px}
+.sopt small{display:block;margin-top:2px;font-size:11.5px;color:var(--muted)}
+.ssearch input{width:100%;box-sizing:border-box;min-height:46px;padding:10px 14px;border:1px solid var(--ink);border-radius:14px;font:15px var(--sans);background:#fff}
+.ssearch input:focus{outline:3px solid var(--pink-l);border-color:var(--pink-t)}
+.sres{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sres button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;padding:8px 12px;background:#fff;border:0;border-bottom:1px solid var(--line);text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.sres li:last-child button{border-bottom:0}
+.sres button:hover,.sres button:focus-visible{background:var(--pink-l);outline:none}
+.sres b{display:block;font-size:14px}.sres small{display:block;font-size:11.5px;color:var(--muted)}
+.sres i{font-style:normal;font-size:11px;color:var(--pink-t);flex:none}
+.sres .none{padding:12px;font-size:13px;color:var(--muted)}
+.slabel{margin:14px 0 6px;font-size:10.5px;letter-spacing:.1em;color:var(--muted)}
+.schips{display:flex;flex-wrap:wrap;gap:6px}
+.schips button{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:6px 12px;border:1px solid var(--ink);border-radius:999px;background:#fff;font:13px var(--sans);color:var(--ink);cursor:pointer}
+.schips button:hover{background:var(--pink-l)}
+.schips .flag{width:18px;height:13px;border-radius:2px}
+.shint{margin:14px 0 0;font-size:12px;color:var(--muted);text-align:center}
+
+/* 처음 인사 카드 */
+.welcome{width:min(440px,calc(100% - 24px));padding:22px 22px 18px;bottom:22px}
+.welcome .mono{font-size:10.5px;letter-spacing:.1em;color:var(--pink-t)}
+.welcome h2{margin:8px 0 8px;font:800 21px/1.35 var(--sans);color:var(--ink)}
+.welcome p{margin:0 0 16px;font-size:13.5px;line-height:1.6;color:#444}
+.wbtns{display:flex;gap:8px;flex-wrap:wrap}
+.wbtns .btn{flex:1 1 160px;min-height:46px;border-radius:999px;font-family:var(--sans);font-size:14px}
+.wbtns .btn.primary{background:var(--pink-t);border-color:var(--pink-t)}
+.wbtns .btn.primary:hover{background:#9c3a5b;border-color:#9c3a5b}
+.wlink{display:block;margin:12px auto 0;padding:6px;background:none;border:0;font:12.5px var(--sans);color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.wlink:hover{color:var(--ink)}
+
+@media (max-width:720px){
+  .hero{display:none}
+  .fab{bottom:14px}
+  .speech{bottom:84px}
+  .sheet,.welcome{left:0;right:0;bottom:0;transform:none;width:auto;max-height:78%;border-radius:20px 20px 0 0;border-bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+}
+@media (prefers-reduced-motion:reduce){.sheet,.welcome,body.is-empty .fab{animation:none}}
+/* 샘플 안내 바는 위쪽으로 (아래는 엽서 쓰기 버튼 자리) */
+.samplebar{top:calc(var(--hdr,56px) + 10px);bottom:auto}
+@media (max-width:720px){.samplebar{top:calc(var(--hdr,56px) + 6px);bottom:auto}}

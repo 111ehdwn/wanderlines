@@ -1053,10 +1053,7 @@ function hudBox(x, y, lines, align, center) {
 function updateHUD() {
   if (document.documentElement.dataset.theme !== 'hud' || !W) { hud.innerHTML = ''; return; }
   hud.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  const R = proj.scale(), X = cx(), Y = H / 2, narrow = W < 720;
-  const wide = window.innerWidth >= 1280 && window.innerHeight >= 760 && !S.panel;   // 넓은 전체 화면일 때만 상자 주석
-  const c = [-S.rot[0], -S.rot[1]];
-  const fmtLL = (v, p, n) => `${Math.abs(v).toFixed(1)}°${v >= 0 ? p : n}`;
+  const R = proj.scale(), X = cx(), Y = H / 2;
   let g = '';
   // 지구본 둘레 눈금
   const RR = Math.min(R + 16, Math.max(W, H));
@@ -1069,24 +1066,7 @@ function updateHUD() {
     g += `<circle cx="${X}" cy="${Y}" r="${RR}" class="hring"/><path d="${ticks}" class="htick"/>`;
   }
   g += `<circle cx="${X}" cy="${Y}" r="3" class="hdot"/><path d="M${X - 9} ${Y} h5 M${X + 4} ${Y} h5 M${X} ${Y - 9} v5 M${X} ${Y + 4} v5" class="hl"/>`;
-  if (wide) {
-    const bx = Math.min(W - 24, X + Math.min(R, H * .45) * .72 + 70), by = Math.max(70, Y - Math.min(R, H * .45) * .8);
-    const b = hudBox(bx, by, ['VIEW / CURRENT', `LAT  ${fmtLL(c[1], 'N', 'S')}`, `LON  ${fmtLL(((c[0] + 540) % 360) - 180, 'E', 'W')}`, `ZOOM ×${S.zoom.toFixed(1)}`], 'r');
-    g += `<path d="M${X + 4} ${Y - 4} L${b.bx - 18} ${by + b.h / 2} L${b.bx} ${by + b.h / 2}" class="hl"/><rect x="${b.bx - 3}" y="${by + b.h / 2 - 3}" width="6" height="6" class="hsq"/>` + b.svg;
-    const last = S.postcards.slice().sort((a, b2) => (b2.date + b2.createdAt).localeCompare(a.date + a.createdAt))[0];
-    if (last && d3.geoDistance(placeLL(last), c) < 1.45) {
-      const [px, py] = proj(placeLL(last));
-      const f = featByKey[last.countryKey], m = MOOD[last.mood] || MOODS[0];
-      const lx = Math.max(24, X - Math.min(R, H * .45) * .72 - 70), ly = Math.min(H - 150, Y + Math.min(R, H * .45) * .45);
-      const b2 = hudBox(lx, ly, ['LAST POSTCARD', (last.place && last.place.kind === 'city' ? `${last.place.name}, ${f ? f.en : ''}` : (f ? f.en : '')).toUpperCase().slice(0, 24), `${fmtDate(last.date)}`, `RATING ${m.stars}`], 'r');
-      g += `<path d="M${px.toFixed(1)} ${py.toFixed(1)} L${lx + 18} ${ly + b2.h / 2} L${lx} ${ly + b2.h / 2}" class="hl"/><circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4" class="hring2"/>` + b2.svg;
-    }
-  }
-  if (narrow) { hud.innerHTML = g; return; }
-  const now = new Date();
-  const t = hudBox(W - 16, 14, ['LOCAL TIME', `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}  ${now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }).toUpperCase()}`], 'r', true);
-  g += t.svg;
-  hud.innerHTML = g;
+  hud.innerHTML = g;   // 좌표·확대 배율·LAST POSTCARD·시계 상자는 없앴어요 (지도와 핀이 주인공)
 }
 setInterval(() => { if (document.documentElement.dataset.theme === 'hud') updateHUD(); }, 30000);
 
@@ -1362,6 +1342,7 @@ function render() {
   placeIslandHits();
   scheduleLabels();
   updateTally();
+  syncEmpty();
   updateHUD();
   renderDecor();
   renderOverlay();
@@ -1428,7 +1409,7 @@ wrap.addEventListener('keydown', e => {
     e.preventDefault();
     const ll = [-S.rot[0], -S.rot[1]], f = features.find(ft => d3.geoContains(ft, ll));
     if (!f) { toast('바다예요. 화살표로 나라를 가운데에 맞춰 주세요'); return; }
-    S.temp = { lon: ll[0], lat: ll[1] }; renderOverlay(); openCompose({ lon: ll[0], lat: ll[1], countryKey: f.key }); return;
+    openCountrySheet(f, ll); return;
   } else return;
   e.preventDefault(); requestRender();
   const ll = [-S.rot[0], -S.rot[1]], f = features.find(ft => d3.geoContains(ft, ll));
@@ -1495,9 +1476,7 @@ function handleGlobeClick(e) {
     if (!queueTips(['korea'], true)) toast('도시를 눌러 엽서를 써 보세요');
     return;
   }
-  S.temp = { lon: ll[0], lat: ll[1] };
-  renderOverlay();
-  openCompose({ lon: ll[0], lat: ll[1], countryKey: f.key });
+  openCountrySheet(f, ll);   // 바로 쓰기로 가지 않고, 그 나라 엽서를 먼저 보여 줘요 (핀을 보려다 쓰기가 열리는 실수 방지)
 }
 
 function rotateTo(lon, lat, ms = 800) {
@@ -1666,7 +1645,8 @@ function renderOverlay() {
   const list = visiblePostcards();
   const groups = placeGroups(list);
   const heads = [...groups.values()].map(g => g[0]);           // 장소마다 가장 최근 엽서 하나에 우체통
-  const bubbleIds = latestByCountry(heads);   // 말풍선은 나라별 최신 엽서에만
+  const newest = heads.reduce((a, b) => !a || (b.date + b.createdAt) > (a.date + a.createdAt) ? b : a, null);
+  const bubbleIds = new Set(newest ? [newest.id] : []);   // 말풍선은 가장 최근 엽서 하나에만 (지도를 깨끗하게)
   const sorted = heads.slice().sort((a, b) => (a.date + a.createdAt).localeCompare(b.date + b.createdAt));
   const frag = document.createDocumentFragment();
   sorted.forEach(p => {
@@ -1943,6 +1923,9 @@ let panelReturn = null;
 function openPanel(kind, title, en) {
   if (!S.panel) panelReturn = document.activeElement;
   S.panel = kind;
+  closeSheet(false); closeWelcome();
+  if (!$('#letterPop').hidden) closeLetters(false);   // 편지목록 팝업이 패널 위에 겹치지 않게
+  document.body.classList.add('panel-open');
   if (tipEl && !['korea'].includes(tipId)) { tipQ.unshift(tipId); tipEl.remove(); tipEl = null; tipId = null; }   // 창이 열려 있는 동안 떠 있는 팁은 잠깐 쉬어요
   const h = $('#panelTitle'); h.innerHTML = '<span class="pen"></span><small class="pko"></small>';
   h.querySelector('.pen').textContent = en || ''; h.querySelector('.pko').remove(); h.setAttribute('aria-label', title || en || '');
@@ -1956,6 +1939,7 @@ function closePanel() {
   const back = panelReturn; panelReturn = null;
   setTimeout(() => { if (back && back.focus && document.body.contains(back)) back.focus(); }, 0);
   S.panel = null; S.temp = null;
+  document.body.classList.remove('panel-open');
   panel.classList.remove('open'); panel.setAttribute('aria-hidden', 'true');
   $('#postman').setAttribute('aria-pressed', 'false');
   requestRender();
@@ -2792,7 +2776,8 @@ function postmanNotice() {
 }
 function updateSpeech() {
   const sp = $('#speech'), nt = postmanNotice();
-  if (speechOff && !nt) { sp.hidden = true; sp.innerHTML = ''; return; }
+  const greet = realCards().length > 0 && !S.settings.wardrobeSeen;   // "나를 꾸며 주세요"는 첫 엽서를 쓴 뒤, 꾸미기를 한 번 열 때까지만
+  if ((speechOff || !greet) && !nt) { sp.hidden = true; sp.innerHTML = ''; return; }
   sp.hidden = false; sp.classList.toggle('notice', !!nt);
   sp.innerHTML = nt ? `<span class="stext"><b>${nt.tag}</b>${esc(nt.text)}<small>${esc(nt.small)}</small></span>`
     : `<span class="stext">나를 꾸며 주세요!<small>눌러서 옷 입히기</small></span>`;
@@ -2811,6 +2796,7 @@ function updateSpeech() {
 $('#postman').setAttribute('aria-label', '배달부 꾸미기 열기');
 $('#postman').onclick = () => {
   Sound.play('hello');
+  if (!S.settings.wardrobeSeen) { S.settings.wardrobeSeen = true; saveSettings(); updateSpeech(); }
   const pm = $('#postman');
   if (!reduceMotion) {
     pm.classList.remove('hop'); void pm.offsetWidth; pm.classList.add('hop');
@@ -2888,17 +2874,12 @@ let aboutReturn = null;
 function openAbout(page) {
   const a = $('#about'); aboutReturn = document.activeElement;
   aboutPage(page === 2 ? 2 : 1);
-  $('#aboutSkip').checked = S.settings.aboutSkipDay === todayStr();
   a.hidden = false; requestAnimationFrame(() => a.classList.add('in'));
   (page === 2 ? $('#tourStart') : $('#aboutNext')).focus({ preventScroll: true }); $('#about .acard').scrollTop = 0;
 }
-function closeAbout(noTour) {
+function closeAbout() {   // 둘러보기는 저절로 이어지지 않아요 (사용법의 "화면에서 직접 둘러보기"로만)
   const a = $('#about'); a.classList.remove('in'); a.hidden = true;
-  const firstTime = !S.settings.tourDone && noTour !== true;
-  if ($('#aboutSkip').checked) S.settings.aboutSkipDay = todayStr(); else delete S.settings.aboutSkipDay;   // 오늘 하루 그만 보기
-  saveSettings();
   if (aboutReturn && aboutReturn.focus) aboutReturn.focus();
-  if (firstTime) setTimeout(() => startTour(0), 350);   // 처음 한 번은 화면 둘러보기로 이어져요
 }
 function aboutPage(n) {
   document.querySelectorAll('.apage').forEach(p => { p.hidden = +p.dataset.p !== n; });
@@ -2907,7 +2888,7 @@ function aboutPage(n) {
 $('#aboutNext').onclick = () => { Sound.play('click'); aboutPage(2); $('#aboutGo').focus({ preventScroll: true }); $('#about .acard').scrollTop = 0; };
 $('#aboutBack').onclick = () => { Sound.play('click'); aboutPage(1); $('#aboutNext').focus({ preventScroll: true }); $('#about .acard').scrollTop = 0; };
 $('#aboutGo').onclick = () => { Sound.play('click'); closeAbout(); };
-$('#aboutX').onclick = closeAbout;
+$('#aboutX').onclick = () => closeAbout();
 $('#about').addEventListener('click', e => { if (e.target.id === 'about') closeAbout(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#about').hidden) closeAbout(); });
 $('#btnAbout').onclick = () => { menu.hidden = true; openAbout(2); markGuideSeen(); };
@@ -2919,7 +2900,8 @@ function markGuideSeen() { if (S.settings.guideSeen !== GUIDE_V) { S.settings.gu
 if (S.settings.guideSeen !== GUIDE_V) $('#btnAbout').classList.add('new');
 const shown = el => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
 const TOUR = [
-  { id: 'globe', el: () => $('#globeWrap'), round: true, t: '지구본에서 엽서 쓰기', d: '다녀온 나라를 누르면 가까운 도시가 골라지고 엽서 쓰기가 열려요. 끌어서 돌리고, +/− 나 두 손가락으로 확대해요.' },
+  { id: 'write', el: () => $('#fabWrite'), t: '엽서 쓰기', d: '언제든 이 버튼으로 엽서를 써요. 지금 있는 곳, 검색, 최근 장소 중에서 골라요.' },
+  { id: 'globe', el: () => $('#globeWrap'), round: true, t: '지구본에서 나라 보기', d: '나라를 누르면 그 나라에서 보낸 엽서가 먼저 보이고, 거기서 새 엽서를 쓸 수 있어요. 끌어서 돌리고, 두 손가락으로 확대해요.' },
   { id: 'search', el: () => shown($('#gsIn')) ? $('#gsIn') : $('#gsBtn'), t: '검색', d: '나라·도시 이름으로 바로 찾아가요. 한글로 적어도 돼요 (예: 교토, 바르셀로나).' },
   { id: 'letters', el: () => $('#letterBtn'), t: '편지목록', d: '다녀온 나라를 국기와 함께 최근 순으로 보여 줘요. 줄을 누르면 그 나라의 가장 최근 엽서가 열려요.' },
   { id: 'route', el: () => $('#globeWrap'), round: true, t: '여행 동선', d: '한 달(31일) 안에 이어서 다녀온 곳은 날짜 순서대로 분홍 점선으로 이어져요. 여행 경로가 한눈에 보여요.' },
@@ -2935,6 +2917,7 @@ function startTour(at = 0, one = false) {
   if (S.panel) closePanel && closePanel();
   if (S.album) closeAlbum();
   lpop.hidden || closeLetters(false);
+  closeSheet(false); closeWelcome();
   menu.hidden = true;
   tourReturn = document.activeElement; tourOne = one;
   tourI = typeof at === 'string' ? Math.max(0, TOUR.findIndex(s => s.id === at)) : at;
@@ -3012,7 +2995,7 @@ $('#mSrc').onclick = () => { menu.hidden = true; srcModal.hidden = false; $('#sr
 $('#srcClose').onclick = closeSrc;
 srcModal.addEventListener('click', e => { if (e.target === srcModal) closeSrc(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !srcModal.hidden) closeSrc(); });
-$('.logo').onclick = openAbout;
+$('.logo').onclick = () => openAbout(1);
 $('.logo').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAbout(); } };
 const menu = $('#menu');
 $('#btnMore').onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; if (tipId === 'more') doneTip('more'); };
@@ -3038,6 +3021,8 @@ function letterGroups() {
   }).sort((a, b) => b.last.date.localeCompare(a.last.date) || b.last.createdAt - a.last.createdAt);
 }
 function openLetters() {
+  if (S.panel) closePanel();
+  closeSheet(false);
   const gs = letterGroups();
   $('#lpSub').textContent = gs.length ? `최근 순 · ${gs.length}개국` : '';
   $('#lpPm').innerHTML = myPostman(gs.length ? 'proud' : 'sleepy');
@@ -3066,6 +3051,143 @@ lpop.tabIndex = -1;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !lpop.hidden) { e.stopPropagation(); closeLetters(); } }, true);
 document.addEventListener('pointerdown', e => { if (!lpop.hidden && !lpop.contains(e.target) && !lbtn.contains(e.target)) closeLetters(false); });
 $('#btnAlbum').onclick = () => { Sound.play('click'); S.album ? closeAlbum() : openAlbum(); };
+
+/* ---------- 16-2. 엽서 쓰기 버튼 · 나라 시트 · 처음 인사 ----------
+   보기와 쓰기를 나눠요: 지구본에서 나라를 누르면 그 나라 엽서를 먼저 보여 주고,
+   쓰기는 아래 "+ 엽서 쓰기" 버튼이나 시트 안의 쓰기 버튼으로만 열려요 */
+function realCards() { return S.postcards.filter(p => !p.sample); }
+function syncEmpty() {
+  const empty = !realCards().length, fab = $('#fabWrite');
+  document.body.classList.toggle('is-empty', empty);
+  if (fab) fab.querySelector('.flbl').textContent = empty ? '첫 엽서 쓰기' : '엽서 쓰기';
+}
+let sheetReturn = null;
+function openSheet(kind, html) {
+  const sh = $('#sheet');
+  if (S.panel) closePanel();
+  if (!$('#letterPop').hidden) closeLetters(false);
+  $('#menu').hidden = true; closeWelcome();
+  if (sh.hidden) sheetReturn = document.activeElement;
+  sh.dataset.kind = kind;
+  sh.innerHTML = `<button class="x" type="button" data-close aria-label="닫기">×</button>${html}`;
+  sh.hidden = false; document.body.classList.add('sheet-open');
+  $('#fabWrite').setAttribute('aria-expanded', String(kind === 'where'));
+  sh.querySelector('[data-close]').onclick = () => { Sound.play('click'); closeSheet(); };
+  return sh;
+}
+function closeSheet(refocus = true) {
+  const sh = $('#sheet');
+  if (!sh || sh.hidden) return;
+  sh.hidden = true; sh.dataset.kind = ''; document.body.classList.remove('sheet-open');
+  $('#fabWrite').setAttribute('aria-expanded', 'false');
+  if (!S.panel && S.temp) { S.temp = null; renderOverlay(); }
+  if (refocus && sheetReturn && sheetReturn.focus && document.contains(sheetReturn)) sheetReturn.focus({ preventScroll: true });
+  sheetReturn = null;
+}
+/* 장소가 정해지면: 그곳으로 날아가서 엽서 쓰기 열기 */
+async function goWrite(key, ll, place) {
+  stopIdleSpin();
+  await zoomTo(ll[0], ll[1], zoomForSpan(!place ? 6 : place.kind === 'dong' ? .12 : .8));
+  S.temp = { lon: ll[0], lat: ll[1] }; renderOverlay();
+  openCompose({ lon: ll[0], lat: ll[1], countryKey: key, place: place || undefined });
+}
+/* 나라 시트: 지구본에서 나라를 누르면 */
+function openCountrySheet(f, ll) {
+  stopIdleSpin();
+  const list = S.postcards.filter(p => p.countryKey === f.key).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  const near = pickPlace(f.key, ll[0], ll[1]);
+  const nearKo = near && ((placesByKey.get(f.key) || []).find(q => q.name === near.name && q.lon === near.lon) || {}).ko;
+  const where = near ? (nearKo || near.name) : f.ko;   // 한글 이름이 있으면 한글로
+  const row = p => {
+    const lk = isLocked(p), m = MOOD[p.mood] || MOODS[0];
+    const sub = lk ? `${fmtDate(p.openAt)}에 열려요` : `${placeLabel(p) || ''} · <span class="stars" aria-label="별점 ${m.n}점">${m.stars}</span>`;
+    return `<li><button type="button" data-id="${esc(p.id)}"><span class="sd mono">${esc(yymmdd(p.date))}</span><span class="st"><b>${lk ? '🔒 봉인된 엽서' : esc(p.title || '제목 없음')}</b><small>${sub}</small></span><span class="sgo" aria-hidden="true">›</span></button></li>`;
+  };
+  const sh = openSheet('country', `<div class="shead">${flagImg(f.key, 'flag sflag')}<div><h3 id="sheetTitle">${esc(f.ko)}</h3><small class="mono">${esc((f.en || '').toUpperCase())}${list.length ? ` · 엽서 ${list.length}장` : ''}</small></div></div>
+    ${list.length ? `<ol class="slist">${list.map(row).join('')}</ol>` : `<p class="sempty">아직 ${esc(f.ko)}에서 보낸 엽서가 없어요.</p>`}
+    <button class="btn primary swrite" type="button" id="sheetWrite"><span aria-hidden="true">＋</span> ${esc(where)}에서 엽서 쓰기</button>`);
+  S.temp = { lon: ll[0], lat: ll[1] }; renderOverlay();
+  sh.querySelectorAll('.slist button').forEach(b => b.onclick = () => { Sound.play('click'); closeSheet(false); openView(b.dataset.id); });
+  $('#sheetWrite').onclick = () => {
+    Sound.play('click'); closeSheet(false);
+    S.temp = { lon: ll[0], lat: ll[1] }; renderOverlay();
+    openCompose({ lon: ll[0], lat: ll[1], countryKey: f.key, place: near || undefined });
+  };
+  (sh.querySelector('.slist button') || $('#sheetWrite')).focus({ preventScroll: true });
+  $('#globeLive').textContent = `${f.ko}: 엽서 ${list.length}장`;
+}
+/* 어디에서 보내나요? ("+ 엽서 쓰기" 버튼) */
+function recentPlaces() {
+  const seen = new Set(), out = [];
+  realCards().slice().sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt)).forEach(p => {
+    const k = placeKeyOf(p); if (seen.has(k) || out.length >= 4) return; seen.add(k); out.push(p);
+  });
+  return out;
+}
+function openWhere() {
+  const rec = recentPlaces();
+  const TAG = { country: '나라', kcity: '도시', city: '도시', dong: '동네' };
+  const sh = openSheet('where', `<div class="shead"><div><h3 id="sheetTitle">어디에서 보내나요?</h3><small>장소를 고르면 엽서 쓰기가 열려요</small></div></div>
+    <button class="sopt" id="whereHere" type="button"><span class="si" aria-hidden="true">📍</span><span><b>지금 있는 곳</b><small id="whereHereS">위치 권한을 물어볼 수 있어요</small></span></button>
+    <div class="ssearch"><input id="whereIn" type="search" autocomplete="off" maxlength="40" placeholder="나라·도시 검색 (예: 교토, 파리)" aria-label="엽서를 보낼 장소 검색" aria-controls="whereList"><ul class="sres" id="whereList" role="listbox" hidden></ul></div>
+    ${rec.length ? `<div class="slabel mono">RECENT</div><div class="schips">${rec.map(p => `<button type="button" data-id="${esc(p.id)}">${flagImg(p.countryKey) || ''}<span>${esc(placeLabel(p) || p.countryName || '')}</span></button>`).join('')}</div>` : ''}
+    <p class="shint">지구본에서 나라를 직접 눌러도 돼요</p>`);
+  const inp = $('#whereIn'), ul = $('#whereList');
+  let items = [];
+  const draw = () => {
+    const q = inp.value.trim(); items = q ? searchAll(q) : [];
+    ul.innerHTML = items.length ? items.map((it, i) => `<li role="option"><button type="button" data-i="${i}"><span><b>${esc(it.name)}</b><small>${esc(it.sub || '')}</small></span><i>${TAG[it.type]}</i></button></li>`).join('')
+      : (q ? '<li class="none">검색 결과가 없어요</li>' : '');
+    ul.hidden = !q;
+    ul.querySelectorAll('button').forEach(b => b.onclick = () => go(items[+b.dataset.i]));
+  };
+  const go = it => { if (!it) return; closeSheet(false); arriveAt(it); };
+  inp.oninput = draw;
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); go(items[0]); } else if (e.key === 'Escape') closeSheet(); };
+  sh.querySelectorAll('.schips button').forEach(b => b.onclick = () => {
+    const p = S.postcards.find(x => x.id === b.dataset.id); if (!p) return;
+    Sound.play('click'); closeSheet(false); goWrite(p.countryKey, placeLL(p), p.place);
+  });
+  $('#whereHere').onclick = () => {
+    const btn = $('#whereHere'), small = $('#whereHereS');
+    if (!navigator.geolocation) { toast('이 브라우저에서는 위치를 쓸 수 없어요. 검색으로 골라 주세요'); return; }
+    btn.disabled = true; small.textContent = '위치를 찾는 중…';
+    const reset = msg => { btn.disabled = false; small.textContent = '위치 권한을 물어볼 수 있어요'; toast(msg); };
+    navigator.geolocation.getCurrentPosition(pos => {
+      const ll = [pos.coords.longitude, pos.coords.latitude], f = features.find(ft => d3.geoContains(ft, ll));
+      if (!f) return reset('지금 있는 곳의 나라를 찾지 못했어요. 검색으로 골라 주세요');
+      if ($('#sheet').dataset.kind !== 'where') return;
+      closeSheet(false); goWrite(f.key, ll, nearestPlace(f.key, ll[0], ll[1]));
+    }, err => reset(err && err.code === 1 ? '위치 권한이 꺼져 있어요. 검색으로 골라 주세요' : '위치를 찾지 못했어요. 검색으로 골라 주세요'),
+    { timeout: 10000, maximumAge: 600000 });
+  };
+  inp.focus({ preventScroll: true });
+}
+$('#fabWrite').onclick = e => { e.stopPropagation(); Sound.play('click'); $('#sheet').dataset.kind === 'where' ? closeSheet() : openWhere(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden && !S.panel) closeSheet(); });
+document.addEventListener('pointerdown', e => {
+  const sh = $('#sheet');
+  if (sh.hidden || sh.contains(e.target) || $('#fabWrite').contains(e.target) || $('#globeWrap').contains(e.target) || $('#overlay').contains(e.target)) return;
+  if (e.target.closest && e.target.closest('#toasts,.modal-bg,#panel')) return;
+  closeSheet(false);
+});
+/* 처음 온 사람에게: 짧은 인사 카드 한 장 */
+function openWelcome() {
+  const w = $('#welcome'); if (!w.hidden) return;
+  w.hidden = false; document.body.classList.add('welcome-open');
+  requestAnimationFrame(() => w.classList.add('in'));
+  $('#welWrite').focus({ preventScroll: true });
+}
+function closeWelcome() {
+  const w = $('#welcome'); if (!w || w.hidden) return;
+  w.hidden = true; w.classList.remove('in'); document.body.classList.remove('welcome-open');
+  if (!S.settings.welcomed) { S.settings.welcomed = true; saveSettings(); }
+}
+$('#welX').onclick = () => { Sound.play('click'); closeWelcome(); };
+$('#welWrite').onclick = () => { Sound.play('click'); closeWelcome(); openWhere(); };
+$('#welTour').onclick = () => { Sound.play('click'); closeWelcome(); startTour(0); };
+$('#welStory').onclick = () => { Sound.play('click'); closeWelcome(); openAbout(1); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#welcome').hidden) closeWelcome(); });
 /* ---------- 17. 시작 ---------- */
 async function init() {
   await DB.open();
@@ -3100,7 +3222,10 @@ async function init() {
   applyTheme('hud');   // 테마는 HUD 하나로
   if (!S.postcards.length) startIdleSpin();
   syncSampleUI();
-  if (S.settings.aboutSkipDay !== todayStr()) setTimeout(openAbout, 500);   // 열 때마다 4컷 만화 팝업으로 시작해요 (START를 누르면 팁이 이어서 떠요)
+  /* 처음 온 사람에게만 짧은 인사 카드를 보여 줘요. 4컷 만화는 사용법·로고에서, 둘러보기는 물어본 뒤에만 */
+  if (!S.settings.welcomed && !S.settings.tourDone && !S.postcards.length) setTimeout(openWelcome, 400);
+  else if (!S.settings.welcomed) { S.settings.welcomed = true; saveSettings(); }
+  syncEmpty();
   resize();
   window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(() => { const r = wrap.getBoundingClientRect(); if (Math.abs(r.width - W) > .5 || Math.abs(r.height - H) > .5) resize(); }).observe(wrap);

@@ -18,11 +18,11 @@
 <link rel="preload" href="data/world.json" as="fetch" crossorigin>
 <link rel="preload" href="data/korea.json" as="fetch" crossorigin>
 <link rel="preload" href="fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=12170002">
+<link rel="stylesheet" href="css/app.css?v=12170101">
 <script>window.__WL_LOAD=function(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(u);return r.json()})};
 window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea.json')]).then(function(a){var w=a[0],k=a[1];window.__WORLD__=w.world;window.__WORLD_LITE__=w.lite;window.__COUNTRY_INFO__=w.countries;window.__FLOWERS__=w.flowers;window.__KR_CITY__=k.city;window.__KR_OUTLINE__=k.outline});</script>
-<script defer src="js/vendor.js?v=12170002"></script>
-<script defer src="js/app.js?v=12170002"></script>
+<script defer src="js/vendor.js?v=12170101"></script>
+<script defer src="js/app.js?v=12170101"></script>
 </head>
 <body>
 <div class="app">
@@ -45,7 +45,7 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
       <h1 class="htitle">WANDER<br>LINES</h1>
     </div>
     <div class="decor" id="decor" aria-hidden="true"></div>
-    <div id="globeWrap" tabindex="0" role="application" aria-label="지구본. 드래그하거나 화살표 키로 돌리고, 나라를 누르거나 Enter로 가운데 나라에 엽서를 쓰세요. +와 - 키로 확대·축소.">
+    <div id="globeWrap" tabindex="0" role="application" aria-label="지구본. 드래그하거나 화살표 키로 돌리고, 나라를 누르거나 Enter로 가운데 나라의 엽서를 보고 쓸 수 있어요. +와 - 키로 확대·축소.">
       <svg id="globe" role="img" aria-label="지구본"></svg>
     </div>
     <svg class="hud" id="hud" aria-hidden="true"></svg>
@@ -78,6 +78,19 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
       <button id="mInstall">📱 앱으로 설치</button>
       <input type="file" id="importFile" accept=".json,application/json" hidden>
     </div>
+    <button class="fab" id="fabWrite" type="button" aria-haspopup="dialog"><span class="fplus" aria-hidden="true">+</span><span class="flbl">엽서 쓰기</span></button>
+    <section class="sheet" id="sheet" hidden role="dialog" aria-labelledby="sheetTitle"></section>
+    <section class="welcome" id="welcome" hidden role="dialog" aria-labelledby="welTitle">
+      <button class="x" id="welX" type="button" aria-label="닫기">×</button>
+      <span class="mono">[ WELCOME TO WANDERLINES ]</span>
+      <h2 id="welTitle">잊어버리기 전에,<br>나에게 보내는 엽서 한 장</h2>
+      <p>다녀온 곳을 고르고 사진 · 별점 · 그날 환율을 남겨요. 기록은 이 기기에만 저장돼요.</p>
+      <div class="wbtns">
+        <button class="btn primary" id="welWrite" type="button">✉ 첫 엽서 쓰기</button>
+        <button class="btn ghost" id="welTour" type="button">화면 둘러볼까요? <small>1분</small></button>
+      </div>
+      <button class="wlink" id="welStory" type="button">이 앱은 왜 만들었나요? →</button>
+    </section>
   </main>
 
   <div class="tally" id="tally" role="status" title="193 UN member states + 2 observer states (Vatican, Palestine)"></div>
@@ -106,7 +119,6 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
       <ol class="howgrid" id="howGrid"></ol>
       <div class="afoot"><button class="btn ghost" id="aboutBack">← 이전</button><div class="adots" aria-hidden="true"><i></i><i class="on"></i></div><button class="btn primary" id="aboutGo">시작하기 <span class="arr">→</span></button></div>
     </div>
-    <label class="askip"><input type="checkbox" id="aboutSkip"> 오늘 하루 그만 보기</label>
   </div>
 </section>
 <div class="samplebar" id="sampleBar" hidden><span>샘플 엽서를 보는 중이에요 · 저장되지 않아요</span><button type="button" id="sampleOff">끄기</button></div>
