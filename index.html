@@ -18,11 +18,11 @@
 <link rel="preload" href="data/world.json" as="fetch" crossorigin>
 <link rel="preload" href="data/korea.json" as="fetch" crossorigin>
 <link rel="preload" href="fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=12170201">
+<link rel="stylesheet" href="css/app.css?v=12170301">
 <script>window.__WL_LOAD=function(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(u);return r.json()})};
 window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea.json')]).then(function(a){var w=a[0],k=a[1];window.__WORLD__=w.world;window.__WORLD_LITE__=w.lite;window.__COUNTRY_INFO__=w.countries;window.__FLOWERS__=w.flowers;window.__KR_CITY__=k.city;window.__KR_OUTLINE__=k.outline});</script>
-<script defer src="js/vendor.js?v=12170201"></script>
-<script defer src="js/app.js?v=12170201"></script>
+<script defer src="js/vendor.js?v=12170301"></script>
+<script defer src="js/app.js?v=12170301"></script>
 </head>
 <body>
 <div class="app">
@@ -76,6 +76,7 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
       <button id="mExport">↓ 백업 내보내기</button>
       <button id="mImport">↑ 백업 불러오기</button>
       <button id="mSample">✉ 샘플 보기</button>
+      <button id="mStamps">✦ 올해 모은 우표 카드</button>
       <div class="mlabel">앱</div>
       <button id="mInstall">📱 앱으로 설치</button>
       <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -149,6 +150,16 @@ window.__WL_DATA=Promise.all([__WL_LOAD('data/world.json'),__WL_LOAD('data/korea
   </div>
 </section>
 <div id="toasts" aria-live="polite"></div>
+<section class="srcmodal sharemodal" id="shareModal" hidden role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+  <div class="srccard">
+    <button class="x" id="shareClose" aria-label="닫기">×</button>
+    <span class="mono">[ SAVE &amp; SHARE ]</span>
+    <h3 id="shareTitle">이미지로 저장</h3>
+    <p class="sharewait" id="shareWait">이미지를 만드는 중…</p>
+    <img id="shareImg" alt="" hidden>
+    <div class="sharebtns"><button class="btn primary" id="shareSave" type="button">↓ 저장하기</button><button class="btn ghost" id="shareSend" type="button" hidden>공유하기</button></div>
+  </div>
+</section>
 
 <section class="srcmodal" id="instModal" hidden role="dialog" aria-modal="true" aria-labelledby="instTitle">
   <div class="srccard">

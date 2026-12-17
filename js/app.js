@@ -1930,6 +1930,7 @@ function openPanel(kind, title, en) {
   const h = $('#panelTitle'); h.innerHTML = '<span class="pen"></span><small class="pko"></small>';
   h.querySelector('.pen').textContent = en || ''; h.querySelector('.pko').remove(); h.setAttribute('aria-label', title || en || '');
   pbody.innerHTML = ''; pfoot.innerHTML = ''; pfoot.hidden = true;
+  panel.dataset.kind = kind;
   panel.classList.add('open'); panel.setAttribute('aria-hidden', 'false');
   if (S.album) closeAlbum();
   $('#postman').setAttribute('aria-pressed', kind === 'wardrobe');
@@ -2495,11 +2496,22 @@ function openView(id) {
   const visits = S.postcards.filter(q => placeKeyOf(q) === pk).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);   // 오래된 순 = 방문 순서
   const sibs = S.postcards.filter(q => q.countryKey === p.countryKey && placeKeyOf(q) !== pk).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   pbody.innerHTML = `
-    ${photosOf(p).length ? `<div class="card"><div class="front" id="vFront">${photosOf(p).length > 1 ? `<button class="vnav prev" id="vPrev" aria-label="이전 사진">‹</button><button class="vnav next" id="vNext" aria-label="다음 사진">›</button><span class="vdots" id="vDots"></span>` : ''}</div></div>` : ''}
-    ${photosOf(p).length > 1 ? `<div class="vthumbs" id="vThumbs">${photosOf(p).map((src, i) => `<button data-i="${i}" aria-label="사진 ${i + 1}"><img src="${src}" alt=""></button>`).join('')}</div>` : ''}
+    <div class="pcflip" id="pcFlip">
+      <div class="pcface pcfront" id="vFace1">
+        <div class="vfront${photosOf(p).length ? '' : ' nophoto'}" id="vFront" style="--pc:${esc(p.color || '#f4a6a6')}" role="img" aria-label="엽서 앞면${photosOf(p).length ? ` 사진 ${photosOf(p).length}장` : ''}">
+          ${photosOf(p).length > 1 ? `<button class="vnav prev" id="vPrev" aria-label="이전 사진">‹</button><button class="vnav next" id="vNext" aria-label="다음 사진">›</button><span class="vdots" id="vDots"></span>` : ''}
+          ${photosOf(p).length ? '' : `<span class="vbig">${esc((p.place ? p.place.name : fv.en || p.countryName || '').toUpperCase())}</span>`}
+          <div class="fcap"><b id="vCapT"></b><span>${flagImg(p.countryKey)} ${esc(placeLabel(p) || '')} · ${esc(fmtDate(p.date))} · <i class="fstars" aria-label="별점 ${m.n}점">${m.stars}</i></span></div>
+        </div>
+      </div>
+      <div class="pcface pcbackf" id="vFace2" inert aria-hidden="true">
     <div class="pcback vcard"><div class="pcl"><span class="mono">POST CARD</span><div class="pcline"><i>FROM.</i> ${flagImg(p.countryKey)}${esc((p.place ? `${p.place.name}${p.place.kind === 'dong' || p.countryKey === '410' ? '' : ', ' + (fv.en || p.countryName)}` : (fv.en || p.countryName)).toUpperCase())} <span class="nw">· ${esc(fmtDate(p.date))}</span></div>${rateLine(p)}${p.place ? '' : `<div class="pcline vmeta"><span class="sstar">${m.e}</span></div>`}</div>
       <div class="pcr"><div class="slot filled"><span class="pwrap stuck">${stampSVG(p.countryKey)}</span></div></div>
       <div class="vletter"><h3 class="vtitle" id="vTtl"></h3><p id="vMsg"></p></div></div>
+      </div>
+    </div>
+    <div class="flipbar"><button class="btn ghost" id="vFlip" type="button" aria-pressed="false" aria-controls="pcFlip"><span aria-hidden="true">↻</span> <span id="vFlipT">뒷면 보기</span></button><button class="btn primary" id="vShare" type="button" aria-label="엽서를 이미지로 저장하거나 공유하기">↓ 저장 · 공유</button></div>
+    ${photosOf(p).length > 1 ? `<div class="vthumbs" id="vThumbs">${photosOf(p).map((src, i) => `<button data-i="${i}" aria-label="사진 ${i + 1}"><img src="${src}" alt=""></button>`).join('')}</div>` : ''}
     <div class="vtools"><button class="btn" id="vEdit">고치기</button><button class="btn" id="vCopy">복사</button><button class="btn" id="vGo">지구본에서 보기</button><button class="btn danger" id="vDel">지우기</button></div>
     ${p.place ? `<div class="timeline"><h3 class="mono">${esc(p.place.name)} · ${visits.length}번 다녀감</h3>
       <ol>${visits.slice().reverse().map(s => `<li><button data-id="${s.id}" aria-current="${s.id === p.id}"><span class="tno">#${visits.indexOf(s) + 1}</span><span class="grow"></span><span class="sstar">${(MOOD[s.mood] || MOODS[0]).e}</span><span class="d">${fmtDate(s.date)}</span></button></li>`).join('')}</ol>
@@ -2512,15 +2524,34 @@ function openView(id) {
     const dots = $('#vDots'); if (dots) dots.innerHTML = vph.map((_, i) => `<i class="${i === vi ? 'on' : ''}"></i>`).join('');
     pbody.querySelectorAll('#vThumbs button').forEach((b, i) => b.setAttribute('aria-current', i === vi));
   };
+  /* 엽서 뒤집기: 앞면(사진)이 먼저, 뒷면에 글·환율·소인 */
+  let flipped = false;
+  const flip = to => {
+    flipped = to === undefined ? !flipped : to;
+    $('#pcFlip').classList.toggle('flipped', flipped);
+    const [a, b] = flipped ? ['#vFace2', '#vFace1'] : ['#vFace1', '#vFace2'];
+    $(a).inert = false; $(a).removeAttribute('aria-hidden'); $(b).inert = true; $(b).setAttribute('aria-hidden', 'true');
+    $('#vFlip').setAttribute('aria-pressed', String(flipped)); $('#vFlipT').textContent = flipped ? '앞면 보기' : '뒷면 보기';
+    Sound.play('click');
+  };
+  $('#vFlip').onclick = () => flip();
+  $('#vFace2').addEventListener('click', e => { if (!e.target.closest('button,a,input')) flip(false); });
+  let sx = null;   // 손가락으로 넘기기, 살짝 누르면 뒤집기
+  $('#vFront').addEventListener('pointerdown', e => { sx = e.clientX; });
+  $('#vFront').addEventListener('pointerup', e => {
+    if (sx == null || e.target.closest('.vnav')) { sx = null; return; }
+    const dx = e.clientX - sx; sx = null;
+    if (Math.abs(dx) > 40 && vph.length > 1) { vi = (vi + (dx < 0 ? 1 : vph.length - 1)) % vph.length; showVi(); }
+    else if (Math.abs(dx) < 8) flip(true);
+  });
+  $('#vCapT').textContent = p.title;
+  $('#vShare').onclick = () => shareImage(() => postcardImage(p, vi), `wanderlines-${p.date}-${(p.place ? p.place.name : p.countryName || 'postcard').replace(/[^\w가-힣-]+/g, '')}.jpg`, `${placeLabel(p)} · ${fmtDate(p.date)}`);
   if (vph.length) {
     showVi();
     if (vph.length > 1) {
-      $('#vPrev').onclick = () => { vi = (vi + vph.length - 1) % vph.length; showVi(); };
-      $('#vNext').onclick = () => { vi = (vi + 1) % vph.length; showVi(); };
-      pbody.querySelectorAll('#vThumbs button').forEach(b => b.onclick = () => { vi = +b.dataset.i; showVi(); });
-      let sx = null;   // 손가락으로 넘기기
-      $('#vFront').addEventListener('pointerdown', e => { sx = e.clientX; });
-      $('#vFront').addEventListener('pointerup', e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) { vi = (vi + (dx < 0 ? 1 : vph.length - 1)) % vph.length; showVi(); } });
+      $('#vPrev').onclick = e => { e.stopPropagation(); vi = (vi + vph.length - 1) % vph.length; showVi(); };
+      $('#vNext').onclick = e => { e.stopPropagation(); vi = (vi + 1) % vph.length; showVi(); };
+      pbody.querySelectorAll('#vThumbs button').forEach(b => b.onclick = () => { vi = +b.dataset.i; showVi(); flip(false); });
     }
   }
   renderCoverPicker(p);
@@ -2573,6 +2604,158 @@ async function copyText(text) {
     ta.remove();
   }
 }
+
+/* ---------- 11-2. 이미지로 저장 · 공유 (엽서 한 장, 올해 모은 우표) ----------
+   1080×1350 (인스타그램 세로 비율) 그림을 캔버스에 그려서 저장하거나 휴대폰 공유하기로 보내요 */
+const loadImg = src => new Promise((res, rej) => { const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+async function stampImg(key) {   // 우표 SVG → 그림 (파일 안에서 그린 거라 바깥 요청 없음)
+  const svgTxt = stampSVG(key).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="400" ');
+  const url = URL.createObjectURL(new Blob([svgTxt], { type: 'image/svg+xml' }));
+  try { return await loadImg(url); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+const flagSrc = key => ISO2[key] ? `flags/${ISO2[key]}.svg` : null;
+async function canvasFonts() {
+  if (!document.fonts) return;
+  await Promise.all(["700 40px Pretendard", "500 30px Pretendard", "400 60px Anton", "400 24px 'Space Mono'"].map(f => document.fonts.load(f).catch(() => {})));
+}
+function drawCover(g, im, x, y, w, h) {   // 사진을 칸에 꽉 차게 (가운데 기준으로 잘라요)
+  const s = Math.max(w / im.naturalWidth, h / im.naturalHeight), sw = w / s, sh = h / s;
+  g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+}
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function wrapLines(g, text, maxW, maxLines) {
+  const out = []; let line = '';
+  for (const ch of String(text || '')) {
+    if (ch === '\n') { out.push(line); line = ''; continue; }
+    if (g.measureText(line + ch).width > maxW && line) { out.push(line); line = ch.trimStart(); } else line += ch;
+  }
+  if (line) out.push(line);
+  if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/.{1}$/, '…'); }
+  return out;
+}
+const INK = '#1d1d1f', PINK_T = '#b4466a', PAPER = '#f6f1e6';
+async function postcardImage(p, photoIndex = 0) {
+  await canvasFonts();
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), fv = featByKey[p.countryKey] || {}, m = MOOD[p.mood] || MOODS[0];
+  g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+  // 카드
+  const X = 48, Y = 48, CW = W - 96, CH = H - 96, PH = 860;
+  g.save(); g.shadowColor = 'rgba(0,0,0,.12)'; g.shadowBlur = 30; g.shadowOffsetY = 10; rr(g, X, Y, CW, CH, 34); g.fillStyle = '#fff'; g.fill(); g.restore();
+  g.save(); rr(g, X, Y, CW, CH, 34); g.clip();
+  const ph = photosOf(p);
+  if (ph.length) drawCover(g, await loadImg(ph[Math.min(photoIndex, ph.length - 1)]), X, Y, CW, PH);
+  else {
+    g.fillStyle = p.color || '#f4a6a6'; g.fillRect(X, Y, CW, PH);
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.font = "400 150px Anton, Impact, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const big = (p.place ? p.place.name : fv.en || p.countryName || '').toUpperCase();
+    let fs = 150; while (g.measureText(big).width > CW - 120 && fs > 60) { fs -= 6; g.font = `400 ${fs}px Anton, Impact, sans-serif`; }
+    g.fillText(big, W / 2, Y + PH / 2);
+  }
+  g.restore();
+  g.strokeStyle = INK; g.lineWidth = 3; rr(g, X, Y, CW, CH, 34); g.stroke();
+  g.beginPath(); g.moveTo(X, Y + PH); g.lineTo(X + CW, Y + PH); g.stroke();
+  // 뒷면 정보 띠
+  const L = X + 48, T = Y + PH + 54;
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = PINK_T; g.font = "400 24px 'Space Mono', monospace"; g.fillText('POST CARD', L, T);
+  let fx = L;
+  const fsrc = flagSrc(p.countryKey);
+  if (fsrc) { try { const fl = await loadImg(fsrc); g.drawImage(fl, L, T + 22, 44, 33); g.strokeStyle = '#ddd'; g.lineWidth = 1; g.strokeRect(L, T + 22, 44, 33); fx = L + 58; } catch (e) {} }
+  g.fillStyle = INK; g.font = "700 34px Pretendard, sans-serif";
+  const from = p.place ? `${p.place.name}${p.countryKey === '410' ? '' : ', ' + (fv.ko || p.countryName)}` : (fv.ko || p.countryName || '');
+  g.fillText(from, fx, T + 50);
+  g.font = "400 24px 'Space Mono', Pretendard, monospace"; g.fillStyle = '#555';
+  const meta = [fmtDate(p.date), p.rateStatus === 'saved' && p.rate ? rateText(p.currency, p.rate) : ''].filter(Boolean).join('   ·   ');
+  g.fillText(meta, L, T + 96);
+  g.fillStyle = PINK_T; g.font = "700 34px Pretendard, sans-serif"; g.fillText(m.stars, L, T + 146);
+  g.fillStyle = INK; g.font = "700 40px Pretendard, sans-serif";
+  wrapLines(g, p.title, CW - 330, 2).forEach((ln, i) => g.fillText(ln, L, T + 208 + i * 52));
+  // 우표 (살짝 기울여서)
+  try {
+    const st = await stampImg(p.countryKey);
+    g.save(); g.translate(X + CW - 150, Y + PH + 160); g.rotate(-4 * Math.PI / 180);
+    g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 8; g.shadowOffsetY = 3; g.drawImage(st, -96, -120, 192, 240); g.restore();
+  } catch (e) {}
+  g.fillStyle = '#9a9a9a'; g.font = "400 18px 'Space Mono', monospace"; g.textAlign = 'right';
+  g.fillText('WANDERLINES · POSTCARDS TO MYSELF', X + CW - 40, Y + CH - 28);
+  return c;
+}
+/* 올해 모은 우표 한 장 */
+function stampYear() {
+  const real = S.postcards.filter(p => !p.sample && !isLocked(p));
+  const y = String(new Date().getFullYear());
+  if (real.some(p => p.date.startsWith(y))) return y;
+  const ys = [...new Set(real.map(p => p.date.slice(0, 4)))].sort();
+  return ys.length ? ys[ys.length - 1] : null;
+}
+async function stampsImage(year) {
+  await canvasFonts();
+  const list = S.postcards.filter(p => !p.sample && !isLocked(p) && p.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+  const keys = [...new Set(list.map(p => p.countryKey))], places = new Set(list.map(placeKeyOf));
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff'; rr(g, 48, 48, W - 96, H - 96, 34); g.fill(); g.strokeStyle = INK; g.lineWidth = 3; g.stroke();
+  g.textAlign = 'left'; g.fillStyle = PINK_T; g.font = "400 26px 'Space Mono', monospace"; g.fillText(`[ MY STAMPS · ${year} ]`, 104, 140);
+  g.fillStyle = '#e7849f'; g.font = "400 170px Anton, Impact, sans-serif"; g.fillText(year, 98, 310);
+  g.fillStyle = INK; g.font = "700 44px Pretendard, sans-serif";
+  g.fillText(`${keys.length}개국 · ${places.size}곳 · 엽서 ${list.length}장`, 104, 390);
+  // 우표 판: 4칸씩, 많으면 크기를 줄여요
+  const n = keys.length, show = keys.slice(0, 20), gx = 104, gy = 450, gw = W - 208;
+  const fit = c => Math.min(gw / c - 30, (740 / Math.max(1, Math.ceil(show.length / c)) - 70) / 1.25, 300);
+  const cols = [1, 2, 3, 4, 5].reduce((b, c) => fit(c) > fit(b) ? c : b, 1);   // 우표가 가장 크게 보이는 칸 수
+  const cell = gw / cols, sw = fit(cols), sh = sw * 1.25;
+  const imgs = await Promise.all(show.map(k => stampImg(k).catch(() => null)));
+  show.forEach((k, i) => {
+    const cx = gx + (i % cols) * cell + cell / 2, cy = gy + Math.floor(i / cols) * (sh + 70) + sh / 2;
+    g.save(); g.translate(cx, cy); g.rotate(((hashStr(k) % 9) - 4) * Math.PI / 180);
+    g.shadowColor = 'rgba(0,0,0,.16)'; g.shadowBlur = 8; g.shadowOffsetY = 3;
+    if (imgs[i]) g.drawImage(imgs[i], -sw / 2, -sh / 2, sw, sh);
+    g.restore();
+    g.fillStyle = '#555'; g.font = "500 22px Pretendard, sans-serif"; g.textAlign = 'center';
+    g.fillText((featByKey[k] || {}).ko || '', cx, cy + sh / 2 + 34);
+  });
+  if (n > show.length) { g.fillStyle = PINK_T; g.font = "700 30px Pretendard, sans-serif"; g.textAlign = 'right'; g.fillText(`+ ${n - show.length}개국 더`, W - 104, H - 150); }
+  g.fillStyle = '#9a9a9a'; g.font = "400 18px 'Space Mono', monospace"; g.textAlign = 'right';
+  g.fillText('WANDERLINES · POSTCARDS TO MYSELF', W - 88, H - 76);
+  return c;
+}
+/* 미리보기 창: 저장(내려받기) · 공유(휴대폰 공유하기, 되는 기기에서만) */
+let shareUrl = null, shareReturn = null;
+async function shareImage(make, filename, title) {
+  const md = $('#shareModal'), img = $('#shareImg'), save = $('#shareSave'), send = $('#shareSend');
+  shareReturn = document.activeElement;
+  md.hidden = false; img.hidden = true; $('#shareWait').hidden = false; save.disabled = send.disabled = true; send.hidden = true;
+  $('#shareClose').focus();
+  let blob;
+  try { const c = await make(); blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)); } catch (e) { blob = null; }
+  if (md.hidden) return;
+  if (!blob) { closeShare(); toast('이미지를 만들지 못했어요'); return; }
+  if (shareUrl) URL.revokeObjectURL(shareUrl);
+  shareUrl = URL.createObjectURL(blob);
+  img.src = shareUrl; img.alt = `${title} 이미지 미리보기`; img.hidden = false; $('#shareWait').hidden = true;
+  const file = new File([blob], filename, { type: 'image/jpeg' });
+  save.disabled = false;
+  save.onclick = () => { const a = document.createElement('a'); a.href = shareUrl; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); toast('이미지를 저장했어요'); };
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    send.hidden = false; send.disabled = false;
+    send.onclick = async () => { try { await navigator.share({ files: [file], title }); } catch (e) { if (e && e.name !== 'AbortError') toast('공유하지 못했어요'); } };
+  }
+}
+function closeShare() {
+  $('#shareModal').hidden = true;
+  if (shareReturn && shareReturn.focus && document.contains(shareReturn)) shareReturn.focus({ preventScroll: true });
+}
+$('#shareClose').onclick = closeShare;
+$('#shareModal').addEventListener('click', e => { if (e.target.id === 'shareModal') closeShare(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#shareModal').hidden) { e.stopPropagation(); closeShare(); } }, true);
+$('#mStamps').onclick = () => {
+  $('#menu').hidden = true;
+  const y = stampYear();
+  if (!y) { toast('엽서를 쓰면 우표가 모여요. 첫 엽서를 보내 보세요!'); return; }
+  shareImage(() => stampsImage(y), `wanderlines-stamps-${y}.jpg`, `${y}년에 모은 우표`);
+};
 
 /* ---------- 12. 여행 사진첩 ---------- */
 /* 나라마다 한 장씩 넘겨 보는 사진첩. 엽서들이 다녀간 순서대로 점선(wander line)으로 이어져요 */
